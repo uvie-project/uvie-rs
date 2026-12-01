@@ -332,7 +332,49 @@ fn cancel_keeps_letter_case() {
             ("Rassa ", "Rasa "),
             ("RASSA ", "RASA "),
             ("Resset ", "Reset "),
+            ("Gifxx", "Gix"),
         ],
         InputMethod::Telex,
     );
+}
+
+// ------------------------------------------------------------------
+// A replaced tone never comes back: "gì" + x → "gĩ", + x → "gix"
+// ------------------------------------------------------------------
+
+#[test]
+fn cancel_drops_every_consumed_tone_key() {
+    // Live render, before any commit: the replaced tone key (`f`) and the
+    // cancelled one leave the raw, the cancelling key stays literal.
+    assert_cases(
+        &[
+            ("gifxx", "gix"),
+            ("cafrr", "car"),
+            ("bafss", "bas"),
+            ("hoafxx", "hoax"),
+            ("gifzxx", "gix"),
+            // The cancelling key lands after the coda.
+            ("bafnf", "banf"),
+            ("gifxx ", "gix "),
+            // An English word typed through a replaced tone keeps its keys,
+            // even when the cancelled render is a word too ("dues").
+            ("duress ", "duress "),
+        ],
+        InputMethod::Telex,
+    );
+    assert_cases(&[("gi244", "gi4"), ("ba2n2", "ban2")], InputMethod::Vni);
+}
+
+#[test]
+fn backspace_after_a_replaced_tone_cancel() {
+    // Backspace reopens the replaced tone; retyping after it must see the
+    // original keys again (the second case guards the snapshot raw restore).
+    for (input, backspaces, retype, want) in [("gifxx", 1, "x", "gix"), ("gifxx", 1, "k", "gifxk")]
+    {
+        assert_eq!(
+            type_backspace_retype(input, backspaces, retype, InputMethod::Telex),
+            want,
+            "{input:?} - {backspaces} + {retype:?}"
+        );
+    }
 }

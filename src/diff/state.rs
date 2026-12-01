@@ -38,6 +38,10 @@ impl ContextHint {
 #[derive(Clone)]
 pub struct ComposingSnapshot {
     pub buf: SylBuf,
+    /// The engine's raw keys: a tone cancel rewrites them, not just
+    /// `raw_len`, so backspace restores the bytes too.
+    pub raw: [u8; 24],
+    pub raw_caps: [bool; 24],
     pub raw_len: usize,
     pub raw_chars: CharVec<24>,
     pub key_log: CharVec<24>,

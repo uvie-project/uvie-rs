@@ -355,6 +355,8 @@ impl Diffable for UltraFastViEngine {
         // This captures the state that backspace should restore to.
         self.diff.push_snapshot(ComposingSnapshot {
             buf: self.buf.clone(),
+            raw: self.raw,
+            raw_caps: self.raw_caps,
             raw_len: self.raw_len,
             raw_chars: self.diff.raw_chars.clone(),
             key_log: self.diff.key_log.clone(),
@@ -454,6 +456,8 @@ impl Diffable for UltraFastViEngine {
                 self.diff.english_fallback = Some(EnglishFallback {
                     snap: ComposingSnapshot {
                         buf: self.buf.clone(),
+                        raw: self.raw,
+                        raw_caps: self.raw_caps,
                         raw_len: self.raw_len,
                         raw_chars: self.diff.raw_chars.clone(),
                         key_log: self.diff.key_log.clone(),
@@ -600,6 +604,8 @@ impl Diffable for UltraFastViEngine {
 
             // Restore engine state from snapshot.
             self.buf = snap.buf;
+            self.raw = snap.raw;
+            self.raw_caps = snap.raw_caps;
             self.raw_len = snap.raw_len;
             self.diff.raw_chars = snap.raw_chars;
             self.diff.key_log = snap.key_log;
@@ -1705,6 +1711,12 @@ impl UltraFastViEngine {
         let _ = screen.push_str(&self.diff.diff_committed);
         let _ = screen.push_str(&self.diff.prev_rendered);
         if !screen.chars().all(|c| c.is_ascii_alphabetic()) {
+            return false;
+        }
+        // Only a plain double press speaks for the render: the screen is the
+        // keystrokes minus the cancelling key. A cancel that also dropped a
+        // replaced tone key ("duress" → "dues") was typed as the English word.
+        if screen.chars().count() + 1 != self.diff.word_raw.len() {
             return false;
         }
         // Two-letter English words whose Telex keys get a tone ("is" → "í",
