@@ -279,7 +279,7 @@ never legal in `is_valid_vietnamese`. Three pieces, mirroring the /uə/
    Trade-off: sequences like `afghan` now render `àgha` mid-word (the
    'f' resolves as a tone on 'a' + `gh` onset) — an accepted loss since
    f/j/w/z are never Vietnamese consonants, and the dictionary override
-   (18,039 words) restores them on completion.
+   (18,591 words) restores them on completion.
 
 ### Accuracy Improvement (2026-08)
 Onset↔nucleus distribution check (`onset_nucleus_compatible` in
@@ -348,8 +348,8 @@ hoà/hòa orthography style, boong/xoong, and roots/boots/keeps which stay
 English because they prefix dictionary words).
 
 ### English accuracy round 2 (2026-11)
-Replaces the sentence-context rule (layer 3 above) and adds three commit-time
-rules; all gated by `set_english_override`, none on the per-keystroke path:
+Replaces the sentence-context rule (layer 3 above) and adds the English
+restore rules; all gated by `set_english_override`:
 
 - **Rarity-scored ambiguous words** (`should_restore_ambiguous_english`):
   `ENGLISH_AMBIGUOUS_WORDS` (top-20k English words whose render carries marks)
@@ -366,16 +366,15 @@ rules; all gated by `set_english_override`, none on the per-keystroke path:
   "cả CI/CD", "nos goij API" stays "nó gọi API"). `prev_word_kind` reads such
   a word as Neutral, so it is no English context for the next word either
   ("API cos" → "API có").
-- **Doubled tone keys** (`ENGLISH_DOUBLED_KEY_WORDS`): off, diff, staff keep
-  their letters; non-English sequences still cancel ("masster" → "master").
-  An explicit cancel press wins when its render is itself a known English
-  word of 3+ letters: "carr" commits "car", not "carr" (`word_had_cancel` in
-  `DiffState`, set by the double-same-tone-key cancel in `tone_handler`;
-  cancelled ring entries keep `had_cancel` so the retro fix never rewrites
-  them back). Two-letter cancelled forms ("of", "er") keep the raw word
-  ("off", "err"). Any other cancel that leaves a plain-ASCII render keeps
-  that render: the restore-raw and ambiguous rules skip it
-  (`cancel_left_ascii_render`), so "rassa" → "rasa", "dosse" → "dose".
+- **Doubled tone keys**: an English word with a doubled Telex tone key lives
+  in the per-keystroke dictionary and is restored on the key that completes
+  it ("diff", "sorrow", "mass"). The generator leaves a word out when its
+  collapse is a top-10k, more frequent, unprotected English word that cannot
+  be typed directly ("hiss" → "his", "carr" → "car"); 3-letter words keep
+  the cancel ("off" → "of", "err" → "er"), and a third press types the
+  double ("offf" → "off"). Non-English sequences still cancel as usual
+  ("masster" → "master"). Cancelled ring entries keep `had_cancel` so the
+  retro fix never rewrites them back.
 - **ALL-CAPS acronyms**: 2..=5 capitals whose render is not a common
   Vietnamese syllable stay literal (JIRA, AX, OS); "VIỆT NAM" is kept.
 - **Code tokens**: `note_separator(ch)` records the separator char;
@@ -408,7 +407,8 @@ wrong by `vi_corpus_tests.rs`) and a 17k-word English/tech prose sample.
   `./`, `x.y/`; tracked per whitespace token in `DiffState::note_token_char`),
   hyphen compounds with an English side, and contractions ("didn't") show
   their literal keys.
-- A doubled-key stem plus an English suffix ("diffed", "diffs") restores.
+- A doubled-key dictionary word followed by an English suffix stays raw
+  through sticky passthrough ("diffed", "diffs").
 - A word that fills the 24-key raw buffer switches to literal passthrough
   (`begin_raw_passthrough`) instead of dropping keys.
 
@@ -422,7 +422,7 @@ binary search; `is_top_vietnamese_syllable`):
 
 - `prev_word_kind`: a top syllable that is not a curated English context word
   is Neutral when short ("em", "to") and Vietnamese when longer ("anh",
-  "con"), before the English override/ambiguous/doubled-key checks.
+  "con"), before the English override/ambiguous checks.
 - `should_restore_ambiguous_english`: a render on the list ignores the score
   (including the score-0 shortcut) and is restored only after an English
   previous word ("the car" → "the car", but "bus" → "bú", "em nos" → "em nó").
@@ -447,7 +447,7 @@ cancel — the `w` cancels (`handle_telex_w`), the circumflex triple-cancel
 `effective_word_raw()` (src/diff/mod.rs) rebuilds the word's spelling by
 replaying `word_raw` on a scratch engine and dropping the consumed key. Only a
 doubled MODIFIER collapses: a doubled tone key is genuine English spelling
-("off", "diffed", "mass", "coffee") and keeps every key. A consumed key only
+("mass", "coffee", "dismiss") and keeps every key. A consumed key only
 counts as a cancel when it repeats the previous key, so a `w` the pipeline
 swallowed for another reason ("browserclaw", "chuwongw") stays in the
 spelling. The effective raw is what the dictionary override, the restore-raw /
@@ -542,7 +542,7 @@ per-keystroke `ComposingSnapshot` (856 bytes) is 5-20% of `feed_diff`; it buys
 O(1) backspace and was left alone (about 200 ns per keystroke in total).
 
 ### English Dictionary Override (2026-08, expanded 2026-10)
-`src/tables/english.rs` — 18,039 common English words that produce garbled
+`src/tables/english.rs` — 18,591 common English words that produce garbled
 Vietnamese+English hybrids (e.g. `character`→`chẩcter`, `safari`→`sầri`,
 `good`→`gôd`, `book`→`bôk`). Sorted static `&[&str]` array with O(log n)
 binary search — zero heap, zero dependencies, `no_std`-compatible.
@@ -556,11 +556,12 @@ produces. Candidates that would prefix-shadow a real Telex keystroke
 sequence (from the 30k pairs file, e.g. "tojo" prefixing "tojot"→"tột")
 are dropped unless the English word is common (top ~20k of the corpus) —
 rare English loses to Vietnamese intent; common English wins, matching
-the curated list's own precedent ("dust", "data"). Words ending in a
-doubled tone key (ss/ff/rr/xx/jj) are dropped unless in the top ~10k:
-the double key is the standard cancel sequence, and the 36 survivors
-(`mass`, `pass`, `business`, …) keep working through the sticky
-fallback documented below.
+the curated list's own precedent ("dust", "data"). Doubled tone keys
+(ss/ff/rr/xx/jj) follow the same base rule, with one exception: a word is
+left out when its collapsed form is a top-10k, more frequent English word
+that is not itself protected and cannot be typed directly (`hiss` → `his`).
+Words of 3 letters keep the cancel (`off` → `of`); a third press types the
+double (`offf` → `off`).
 
 The feature can be toggled per engine (`set_english_override` /
 `uvie_engine_set_english_override`, default on) so hosts can expose a
@@ -591,19 +592,18 @@ The flag clears on word boundary, commit, reset, and full-word erase
 (typing Vietnamese resumes when the whole word is backspaced away).
 
 **Sticky tail vs. the double-tone cancel.** A dictionary word ending in a
-doubled tone key (`mass`, `pass`, `boss`, …) commits the literal raw, but
-the pipeline's own raw is the *collapsed* form — the second key was the
-standard Telex cancel (`mas`). Committing pins the rest of the word to
-raw, which used to make the cancel untypeable for every such word
-(`masster` stayed literal). Two pieces fix it generally:
+doubled tone key (`mass`, `pass`, `boss`, …) is restored on its last key,
+but the pipeline's own raw is the *collapsed* form — the second key was the
+standard Telex cancel (`mas`). The restore pins the rest of the word to raw,
+so the cancel stays typeable through the fallback (`masster` → "master").
+Two pieces handle it:
 
 - The override saves the pre-override pipeline state in
   `diff.english_fallback` (`EnglishFallback`: a `ComposingSnapshot` +
   `diff_committed` + the dictionary word's length) when the committed
   word ends with a doubled tone key (`ends_with_doubled_tone_key`) AND
   the pipeline actually collapsed a key (`raw_chars.len() <
-  key_log.len()`, so a word like `class` whose `ss` stayed literal is
-  not treated as a cancel).
+  key_log.len()`; a doubled key that stayed literal is not a cancel).
 - While that fallback is live, the word is re-opened as Vietnamese only
   when all three hold: the tail's first key is a consonant (a vowel tail
   is English — `mass`+`ive`, `less`+`er` — and re-interpreting it merges

@@ -178,8 +178,9 @@ fn retroactive_fix_restores_older_english_words() {
 #[test]
 fn doubled_tone_keys_in_english_words() {
     for (input, expected) in [
-        // The second key is the Telex cancel, but the raw is an English word.
-        ("off ", "off "),
+        // The second key is the Telex cancel; the generated dictionary
+        // decides whether the English spelling survives or the cancel wins.
+        ("off ", "of "),
         ("diff ", "diff "),
         ("lossless ", "lossless "),
         (
@@ -194,6 +195,68 @@ fn doubled_tone_keys_in_english_words() {
     ] {
         assert_eq!(type_telex(input), expected, "input: {input:?}");
     }
+}
+
+#[test]
+fn doubled_key_expected_live_and_commit() {
+    // The pinned contract: with override on, the last key already shows the
+    // committed word, including the words where the cancel wins.
+    for (word, live) in [
+        // 3-letter words keep the cancel; the third press types the double.
+        ("off", "of"),
+        ("offf", "off"),
+        ("ass", "as"),
+        ("err", "er"),
+        ("errr", "err"),
+        // A top-10k collapse wins: the cancel stays.
+        ("herr", "her"),
+        ("carr", "car"),
+        ("hiss", "his"),
+        // The collapse is below the floor: restore on the last key.
+        ("diff", "diff"),
+        ("difff", "difff"),
+        ("hoss", "hoss"),
+        // Mid-word doubled keys.
+        ("sorrow", "sorrow"),
+        ("dismiss", "dismiss"),
+        ("duress", "duress"),
+        // Ordinary dictionary words and cancel mechanics.
+        ("less", "less"),
+        ("dessert", "dessert"),
+        ("marry", "marry"),
+        ("tariff", "tariff"),
+        ("gifxx", "gix"),
+        ("bafnf", "banf"),
+        ("different", "different"),
+        ("issue", "issue"),
+        ("moss", "moss"),
+        ("lossless", "lossless"),
+        ("mass", "mass"),
+    ] {
+        let mut host = Host::new();
+        for ch in word.chars() {
+            host.feed(ch);
+        }
+        assert_eq!(host.text, live, "live render for {word:?}");
+        host.word_break(' ');
+        assert_eq!(
+            host.text,
+            format!("{live} "),
+            "{word:?} changed when the space committed it"
+        );
+    }
+
+    // "less" then Backspace is "les", and committing keeps it "les".
+    let mut host = Host::new();
+    for ch in "less".chars() {
+        host.feed(ch);
+    }
+    let (bs, out) = host.engine.backspace_diff();
+    let out = out.to_string();
+    host.apply(bs, &out);
+    assert_eq!(host.text, "les");
+    host.word_break(' ');
+    assert_eq!(host.text, "les ");
 }
 
 #[test]
@@ -238,15 +301,16 @@ fn cancelled_tone_key_commits_the_render() {
         ("carr/", "car/"),
         ("carr the ", "car the "),
         ("carr CI/CD ", "car CI/CD "),
-        ("this is carr ", "this is car "),
-        // The doubled-key English words keep their keys.
-        ("off ", "off "),
+        // A doubled-key word follows the generated dictionary: "off"/"hiss"
+        // leave the cancel, while "diff"/"lossless"/"carry" keep their keys.
+        ("off ", "of "),
         ("diff ", "diff "),
         ("lossless ", "lossless "),
         ("carry ", "carry "),
-        ("err ", "err "),
-        // Not English doubled-key words: the render stands.
-        ("tesst ", "test "),
+        ("err ", "er "),
+        // A dictionary prefix wins the key that completes it, so "tesst"
+        // stays literal instead of collapsing to "test".
+        ("tesst ", "tesst "),
         ("masster ", "master "),
         ("resset ", "reset "),
         ("toffo ", "tofo "),

@@ -111,7 +111,7 @@ fn cancelled_tone_key_is_literal_vni() {
 fn cancel_words_keep_their_current_render() {
     assert_cases(
         &[
-            ("tesst ", "test "),
+            ("tesst ", "tesst "),
             ("masster ", "master "),
             ("ressult ", "result "),
             ("dosse ", "dose "),

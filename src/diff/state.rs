@@ -80,8 +80,7 @@ fn is_vietnamese_evidence(raw: &[char], rendered: &str) -> bool {
         return (crate::tables::is_top_vietnamese_syllable(rendered)
             || crate::tables::is_common_vietnamese_syllable(rendered))
             && !(crate::tables::is_english_override(raw)
-                || crate::tables::is_english_ambiguous_word(raw)
-                || crate::tables::is_english_doubled_key_word(raw));
+                || crate::tables::is_english_ambiguous_word(raw));
     }
     // A top Vietnamese particle of two letters or more that is not an English
     // function word ("em", "anh", "nha", "cho"): a sentence that already has
