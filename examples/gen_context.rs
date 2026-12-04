@@ -3,7 +3,7 @@
 //! Writes `src/tables/english_context.rs` (header + all tables + lookups +
 //! unit tests) to the path given as `argv[1]`.
 //!
-//! Four tables back the English restore rules at word commit:
+//! Three tables back the English restore rules at word commit:
 //!
 //! - `ENGLISH_CONTEXT_WORDS` — words that, as the PREVIOUS committed word,
 //!   signal English context: from the first 10,000 lines of
@@ -22,13 +22,6 @@
 //!   `tests/data/vietnamese_22k.txt` equal to the lowercased render: "ít" has
 //!   21, "tét" 2, "ỏ" 0 — a low score means the Vietnamese reading is
 //!   essentially unused, so the English word wins at commit.
-//!
-//! - `ENGLISH_DOUBLED_KEY_WORDS` — English words containing a doubled Telex
-//!   tone key pair (ss ff rr xx jj) whose render differs from the raw: the
-//!   doubled key is the Telex cancel sequence, so "off" renders "of" and
-//!   "diff" renders "dif". A real English word must show its literal
-//!   keystrokes. Scanned over the whole corpus: "diff"/"lossless" sit past
-//!   line 30k of `english_100k.txt`.
 //!
 //! - `VIETNAMESE_COMMON_SYLLABLES` — lowercased tokens of
 //!   `tests/data/vietnamese_22k.txt` seen at least 6 times ("common
@@ -54,9 +47,6 @@ const LOANWORDS: &[&str] = &[
     "iphone", "menu", "size", "shop", "ship", "order", "update", "test", "sorry", "thanks", "bye",
     "cafe", "coffee", "wifi", "pass", "level", "style",
 ];
-
-/// Telex tone keys: a doubled one is the cancel sequence ("off" → "of").
-const TONE_KEYS: [char; 5] = ['s', 'f', 'r', 'x', 'j'];
 
 /// A syllable seen at least this often in the Vietnamese word list counts as
 /// common — an acronym whose render is common stays Vietnamese.
@@ -97,14 +87,6 @@ fn render(word: &str) -> String {
     type_word(&mut e, word)
 }
 
-/// True when the word contains a doubled Telex tone key ("off", "diff").
-fn has_doubled_tone_key(word: &str) -> bool {
-    let chars: Vec<char> = word.chars().collect();
-    chars
-        .windows(2)
-        .any(|w| w[0] == w[1] && TONE_KEYS.contains(&w[0]))
-}
-
 fn main() {
     // Every whitespace token of the 22k word list, lowercased, with its
     // count: a Vietnamese token must never count as English context, and the
@@ -120,7 +102,6 @@ fn main() {
     let en_data = include_str!("../tests/data/english_100k.txt");
     let mut context: Vec<String> = Vec::new();
     let mut ambiguous: Vec<(String, u8)> = Vec::new();
-    let mut doubled: Vec<String> = Vec::new();
     let mut seen: HashSet<&str> = HashSet::new();
     for (line_no, line) in en_data.lines().enumerate() {
         let word = line.trim();
@@ -133,8 +114,7 @@ fn main() {
         // Restore candidates: ASCII lowercase letters only, at least 2 chars.
         let ambiguous_ok =
             line_no < 20_000 && word.len() >= 2 && word.chars().all(|c| c.is_ascii_lowercase());
-        let doubled_ok = has_doubled_tone_key(word);
-        if !context_ok && !ambiguous_ok && !doubled_ok {
+        if !context_ok && !ambiguous_ok {
             continue;
         }
         let rendered = render(word);
@@ -153,16 +133,11 @@ fn main() {
                 .min(u8::MAX as usize) as u8;
             ambiguous.push((word.to_string(), score));
         }
-        if doubled_ok && rendered != word {
-            doubled.push(word.to_string());
-        }
     }
     context.sort();
     context.dedup();
     ambiguous.sort();
     ambiguous.dedup();
-    doubled.sort();
-    doubled.dedup();
     let mut common: Vec<String> = vi_counts
         .iter()
         .filter(|&(_, &n)| n >= COMMON_SYLLABLE_MIN)
@@ -172,12 +147,9 @@ fn main() {
 
     println!("context words: {}", context.len());
     println!("ambiguous words: {}", ambiguous.len());
-    println!("doubled-key words: {}", doubled.len());
     println!("common syllables: {}", common.len());
     let sample: Vec<&str> = ambiguous.iter().take(20).map(|(w, _)| w.as_str()).collect();
     println!("ambiguous sample: {sample:?}");
-    let sample: Vec<&str> = doubled.iter().take(20).map(|s| s.as_str()).collect();
-    println!("doubled sample: {sample:?}");
 
     let path = std::env::args()
         .nth(1)
@@ -186,7 +158,7 @@ fn main() {
     out.push_str(
         "//! English restore tables shared by the word-commit rules.\n\
          //!\n\
-         //! Four sorted tables back the English restore rules at word commit\n\
+         //! Three sorted tables back the English restore rules at word commit\n\
          //! (`Diffable::commit_with_boundary_diff`), all gated by the host's\n\
          //! \"restore English\" setting:\n\
          //!\n\
@@ -208,11 +180,6 @@ fn main() {
          //!   `tests/data/vietnamese_22k.txt` equal to the lowercased render\n\
          //!   (\"ít\" 21, \"tét\" 2, \"ỏ\" 0): a low score means the Vietnamese\n\
          //!   reading is essentially unused, so the English word wins.\n\
-         //! - `ENGLISH_DOUBLED_KEY_WORDS` — English words containing a doubled\n\
-         //!   Telex tone key pair (ss ff rr xx jj) whose render differs from\n\
-         //!   the raw. The doubled key is the Telex cancel sequence, so\n\
-         //!   \"off\" renders \"of\" and \"diff\" renders \"dif\"; a real English\n\
-         //!   word must show its literal keystrokes.\n\
          //! - `VIETNAMESE_COMMON_SYLLABLES` — lowercased Vietnamese tokens seen\n\
          //!   at least 6 times. An ALL-CAPS acronym whose render is a rare\n\
          //!   syllable (\"JIRA\" → \"JỈA\") is English; one whose render is a\n\
@@ -253,20 +220,6 @@ fn main() {
             "    (\"{}\", {}),\n",
             w.replace('\\', "\\\\").replace('"', "\\\""),
             score
-        ));
-    }
-    out.push_str("];\n\n");
-    out.push_str(&format!(
-        "/// English words containing a doubled Telex tone key whose render is\n\
-         /// collapsed by the cancel sequence (\"off\" → \"of\"). {} entries.\n\
-         #[rustfmt::skip]\n\
-         static ENGLISH_DOUBLED_KEY_WORDS: &[&str] = &[\n",
-        doubled.len()
-    ));
-    for w in &doubled {
-        out.push_str(&format!(
-            "    \"{}\",\n",
-            w.replace('\\', "\\\\").replace('"', "\\\"")
         ));
     }
     out.push_str("];\n\n");
@@ -345,24 +298,6 @@ fn main() {
          \x20   }\n\
          }\n\n\
          #[inline]\n\
-         fn find_chars(table: &[&str], word: &[char]) -> Option<usize> {\n\
-         \x20   let mut lo = 0usize;\n\
-         \x20   let mut hi = table.len();\n\
-         \x20   while lo < hi {\n\
-         \x20       let mid = (lo + hi) / 2;\n\
-         \x20       match compare_chars_to_str(word, table[mid]) {\n\
-         \x20           Ordering::Equal => return Some(mid),\n\
-         \x20           Ordering::Less => hi = mid,\n\
-         \x20           Ordering::Greater => lo = mid + 1,\n\
-         \x20       }\n\
-         \x20   }\n\
-         \x20   None\n\
-         }\n\n\
-         #[inline]\n\
-         fn contains_chars(table: &[&str], word: &[char]) -> bool {\n\
-         \x20   find_chars(table, word).is_some()\n\
-         }\n\n\
-         #[inline]\n\
          fn contains_str(table: &[&str], word: &str) -> bool {\n\
          \x20   let mut lo = 0usize;\n\
          \x20   let mut hi = table.len();\n\
@@ -415,14 +350,6 @@ fn main() {
          \x20       }\n\
          \x20   }\n\
          \x20   None\n\
-         }\n\n\
-         /// Returns `true` when `word` (as a char slice of the raw keystrokes) is\n\
-         /// an English word containing a doubled Telex tone key (\"off\", \"diff\").\n\
-         ///\n\
-         /// Case-insensitive. Only called at word boundaries (space/commit).\n\
-         #[inline]\n\
-         pub fn is_english_doubled_key_word(word: &[char]) -> bool {\n\
-         \x20   !word.is_empty() && contains_chars(ENGLISH_DOUBLED_KEY_WORDS, word)\n\
          }\n\n\
          /// Returns `true` when `word` (a rendered syllable, any case) is a common\n\
          /// Vietnamese token — seen at least 6 times in the word list.\n\
@@ -478,22 +405,6 @@ fn main() {
          \x20       assert_eq!(english_ambiguous_score(&['x', 'y', 'z', 'z']), None);\n\
          \x20   }\n\n\
          \x20   #[test]\n\
-         \x20   fn test_doubled_key_lookup() {\n\
-         \x20       for w in [\"off\", \"diff\", \"lossless\", \"affair\", \"affect\"] {\n\
-         \x20           let chars: Vec<char> = w.chars().collect();\n\
-         \x20           assert!(is_english_doubled_key_word(&chars), \"{w}\");\n\
-         \x20       }\n\
-         \x20       // Words the cancel sequence leaves alone have nothing to fix.\n\
-         \x20       for w in [\"staff\", \"process\", \"class\"] {\n\
-         \x20           let chars: Vec<char> = w.chars().collect();\n\
-         \x20           assert!(!is_english_doubled_key_word(&chars), \"{w}\");\n\
-         \x20       }\n\
-         \x20       // \"masster\" is not an English word: the double-s cancel must stay.\n\
-         \x20       assert!(!is_english_doubled_key_word(&['m', 'a', 's', 's', 't', 'e', 'r']));\n\
-         \x20       assert!(!is_english_doubled_key_word(&['m', 'a', 's', 't', 'e', 'r']));\n\
-         \x20       assert!(!is_english_doubled_key_word(&[]));\n\
-         \x20   }\n\n\
-         \x20   #[test]\n\
          \x20   fn test_common_syllables() {\n\
          \x20       assert!(is_common_vietnamese_syllable(\"việt\"));\n\
          \x20       assert!(is_common_vietnamese_syllable(\"VIỆT\"));\n\
@@ -513,7 +424,6 @@ fn main() {
          \x20   fn tables_are_sorted_and_lowercase() {\n\
          \x20       for w in ENGLISH_CONTEXT_WORDS\n\
          \x20           .iter()\n\
-         \x20           .chain(ENGLISH_DOUBLED_KEY_WORDS)\n\
          \x20           .chain(VIETNAMESE_COMMON_SYLLABLES)\n\
          \x20           .chain(VIETNAMESE_LOANWORDS)\n\
          \x20       {\n\
@@ -523,7 +433,6 @@ fn main() {
          \x20           assert!(w.chars().all(|c| c.is_ascii_lowercase()));\n\
          \x20       }\n\
          \x20       assert!(ENGLISH_CONTEXT_WORDS.windows(2).all(|w| w[0] < w[1]));\n\
-         \x20       assert!(ENGLISH_DOUBLED_KEY_WORDS.windows(2).all(|w| w[0] < w[1]));\n\
          \x20       assert!(VIETNAMESE_COMMON_SYLLABLES.windows(2).all(|w| w[0] < w[1]));\n\
          \x20       assert!(VIETNAMESE_LOANWORDS.windows(2).all(|w| w[0] < w[1]));\n\
          \x20       assert!(ENGLISH_AMBIGUOUS_WORDS\n\

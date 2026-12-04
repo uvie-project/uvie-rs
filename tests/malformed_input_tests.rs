@@ -155,8 +155,9 @@ fn absorb_holds_stray_vowel_then_rolls_back() {
 
     // The absorbed key stays in word_raw: typing on past it makes the word
     // invalid again and the whole word rolls back to literal passthrough —
-    // the 'e' is never permanently lost.
-    assert_eq!(type_seq("nghieengses "), "nghieengse ");
+    // the 'e' is never permanently lost. The cancel drops the consumed sắc
+    // key and keeps the cancelling 's'.
+    assert_eq!(type_seq("nghieengses "), "nghieenges ");
     assert_eq!(type_seq("nghieengsea "), "nghieengsea ");
 }
 

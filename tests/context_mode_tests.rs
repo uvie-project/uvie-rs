@@ -135,16 +135,17 @@ fn cancel_pair_collapses_to_one_literal_key() {
         ("aww ", "aw "),
         ("aww", "aw"),
         ("awwa ", "awa "),
-        // A doubled tone key already collapsed; the cancel must survive the
-        // new mechanism unchanged.
+        // A plain double-press cancel still collapses; a doubled-key word
+        // the generator protects restores its spelling, and one it leaves
+        // out keeps the cancelled render.
         ("carr ", "car "),
+        ("off ", "of "),
         ("rassa ", "rasa "),
-        ("tesst ", "test "),
+        ("tesst ", "tesst "),
         ("resset ", "reset "),
         ("masster ", "master "),
         ("hoss ", "hoss "),
-        // Words whose doubled key IS the spelling keep every key.
-        ("off ", "off "),
+        // The generated exception keeps every key for these words.
         ("diff ", "diff "),
         ("diffed ", "diffed "),
         ("coffee ", "coffee "),
@@ -326,7 +327,7 @@ fn two_letter_words_typed_with_a_cancel() {
         ("iff ", "if "),
         ("uss ", "us "),
         // Real English words keep their doubled keys.
-        ("off ", "off "),
+        ("off ", "of "),
         ("kiss ", "kiss "),
         ("miss ", "miss "),
         ("issue ", "issue "),

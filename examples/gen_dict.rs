@@ -15,7 +15,14 @@
 //! the English spelling does not contain that adjacent pair ("reset",
 //! "theme", "defend"). Vietnamese typists type the canonical doubled form,
 //! so the English reading must win for those.
-use std::collections::HashSet;
+//!
+//! A doubled-key word (ss/ff/rr/xx/jj anywhere) is left out when its collapsed
+//! form is a top-10k English word ranked higher, is not itself in the
+//! dictionary, and cannot be typed directly: the double press is the only way
+//! to type "of"/"as"/"his", so "off"/"ass"/"hiss" keep the cancel. A collapse
+//! that is rarer ("less" -> "les"), typeable ("dessert" -> "desert") or below
+//! the top 10k ("diff" -> "dif") stays English.
+use std::collections::{HashMap, HashSet};
 use uvie::UltraFastViEngine;
 use uvie::diff::Diffable;
 
@@ -31,6 +38,13 @@ fn type_word(engine: &mut UltraFastViEngine, input: &str) -> String {
         screen.push_str(suffix);
     }
     screen
+}
+
+fn render(word: &str) -> String {
+    let mut e = UltraFastViEngine::new();
+    e.set_modern_orthography(false);
+    e.set_english_override(false);
+    type_word(&mut e, word)
 }
 
 /// Strip Vietnamese tone marks but keep vowel-quality marks (ă â ê ô ơ ư đ).
@@ -77,6 +91,52 @@ fn needs_nonadjacent_double(word: &str, render: &str) -> bool {
         || (base.contains('đ') && !word.contains("dd"))
 }
 
+/// Telex tone keys: a doubled one is the cancel sequence ("off" -> "of").
+const TONE_KEYS: [u8; 5] = [b's', b'f', b'r', b'x', b'j'];
+
+/// Only a genuinely common collapsed form earns the cancel; rank noise past
+/// this floor must not beat the English spelling ("diff" -> "dif").
+const EXCEPTION_TOP_RANK: usize = 10_000;
+
+/// Every spelling with one letter of a doubled tone pair removed ("off" ->
+/// "of", "hiss" -> "his"). Words with two pairs yield both collapses.
+fn collapsed_forms(word: &str) -> Vec<String> {
+    let b = word.as_bytes();
+    let mut out: Vec<String> = Vec::new();
+    for i in 1..b.len() {
+        if b[i] == b[i - 1] && TONE_KEYS.contains(&b[i]) {
+            let mut s = String::with_capacity(word.len() - 1);
+            s.push_str(&word[..i]);
+            s.push_str(&word[i + 1..]);
+            if !out.contains(&s) {
+                out.push(s);
+            }
+        }
+    }
+    out
+}
+
+/// True when the Telex cancel must win over this English word: collapsing a
+/// doubled tone key gives a top-10k English word that is more frequent, is not
+/// protected by the dictionary itself and cannot be typed directly
+/// ("off" -> "of", "hiss" -> "his").
+fn doubled_cancel_wins(
+    word: &str,
+    rank: usize,
+    dict: &HashSet<String>,
+    ranks: &HashMap<&str, usize>,
+) -> bool {
+    collapsed_forms(word).into_iter().any(|collapsed| {
+        let Some(&collapsed_rank) = ranks.get(collapsed.as_str()) else {
+            return false;
+        };
+        collapsed_rank < rank
+            && collapsed_rank < EXCEPTION_TOP_RANK
+            && !dict.contains(&collapsed)
+            && render(&collapsed) != collapsed
+    })
+}
+
 fn main() {
     // Set of real Vietnamese WORDS (tones kept) — every whitespace-separated
     // token of the 22k list. A Vietnamese token typed without spaces is one
@@ -110,25 +170,16 @@ fn main() {
         .collect();
     pair_inputs.sort();
     let top20k: HashSet<&str> = en_data.lines().take(20_000).map(|l| l.trim()).collect();
-    // Stricter gate for the doubled-tone-key class: below top ~10k the
-    // cancel mechanics win over the English word.
-    let top10k: HashSet<&str> = en_data.lines().take(10_000).map(|l| l.trim()).collect();
     let top5k: HashSet<&str> = en_data.lines().take(5_000).map(|l| l.trim()).collect();
+    // First occurrence is the word's frequency rank: lower is more common.
+    let mut ranks: HashMap<&str, usize> = HashMap::new();
+    for (line_no, line) in en_data.lines().enumerate() {
+        ranks.entry(line.trim()).or_insert(line_no);
+    }
     let shadows_pair = |w: &str| -> bool {
         // First pair input >= w; if it starts with w, w is a prefix.
         let idx = pair_inputs.partition_point(|p| *p < w);
         idx < pair_inputs.len() && pair_inputs[idx].starts_with(w)
-    };
-    // Words ending in a doubled Telex tone key (ss/ff/rr/xx/jj) collide
-    // with the standard double-same-tone-key cancel: UniKey collapses the
-    // pair and restores the raw consonant (cass→cas, timff→timf). Keeping
-    // the word in the dict would steal the only way to type the collapsed
-    // form, so only genuinely common English words earn the protection.
-    let ends_doubled_tone = |w: &str| -> bool {
-        let b = w.as_bytes();
-        b.len() >= 2
-            && b[b.len() - 1] == b[b.len() - 2]
-            && matches!(b[b.len() - 1], b's' | b'f' | b'r' | b'x' | b'j')
     };
 
     let mut dict: Vec<String> = Vec::new();
@@ -136,7 +187,6 @@ fn main() {
     let mut n_valid_vi = 0;
     let mut n_reincluded = 0;
     let mut n_shadowed = 0;
-    let mut n_doubled = 0;
     for line in en_data.lines() {
         let word = line.trim();
         if word.len() < 4 || !word.chars().all(|c| c.is_ascii_lowercase()) {
@@ -165,17 +215,14 @@ fn main() {
             n_shadowed += 1;
             continue;
         }
-        if ends_doubled_tone(word) && !top10k.contains(word) {
-            n_doubled += 1;
-            continue;
-        }
         dict.push(word.to_string());
     }
     dict.sort();
     dict.dedup();
 
     // Words currently shipped in src/tables/english.rs — the new list is a
-    // union with them so no already-protected word is lost.
+    // union with them so no already-protected word is lost, except the ones
+    // the doubled-key exception deliberately leaves to the cancel.
     let cur: HashSet<String> = include_str!("../src/tables/english.rs")
         .lines()
         .filter(|l| l.starts_with("    \""))
@@ -187,24 +234,38 @@ fn main() {
         })
         .map(|s| s.to_string())
         .collect();
+    let mut included: HashSet<String> = dict.iter().cloned().collect();
+    included.extend(cur.iter().cloned());
+    let mut left_out: Vec<String> = Vec::new();
+    for word in &dict {
+        if doubled_cancel_wins(word, ranks[word.as_str()], &included, &ranks) {
+            left_out.push(word.clone());
+        }
+    }
+    for word in &left_out {
+        included.remove(word);
+    }
+    let mut top_left: Vec<&str> = left_out.iter().map(String::as_str).collect();
+    top_left.sort_by_key(|w| ranks.get(w).copied().unwrap_or(usize::MAX));
+    top_left.truncate(20);
     println!(
-        "passthrough: {}, valid-vi(excluded): {}, re-included: {}, shadowed: {}, doubled-tone: {}, new list: {}, current: {}",
+        "passthrough: {}, valid-vi(excluded): {}, re-included: {}, shadowed: {}, new list: {}, current: {}, merged: {}, doubled-left-out: {}",
         n_passthrough,
         n_valid_vi,
         n_reincluded,
         n_shadowed,
-        n_doubled,
         dict.len(),
-        cur.len()
+        cur.len(),
+        included.len(),
+        left_out.len()
     );
+    println!("doubled left out (top frequency): {:?}", top_left);
 
-    let new: HashSet<String> = dict.iter().cloned().collect();
-    let mut merged: Vec<String> = cur.union(&new).cloned().collect();
+    let mut merged: Vec<String> = included.into_iter().collect();
     merged.sort();
-    merged.dedup();
     println!("merged dict: {}", merged.len());
 
-    let mut added: Vec<&String> = new.difference(&cur).collect();
+    let mut added: Vec<&String> = merged.iter().filter(|w| !cur.contains(*w)).collect();
     added.sort();
     println!("newly added: {}", added.len());
     let mut added_top5k: Vec<&str> = added
