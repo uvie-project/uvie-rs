@@ -1658,3 +1658,12 @@ fn deep_gap_delete_restores_post_word_state() {
         "chào, được |"
     );
 }
+
+#[test]
+fn fresh_word_backspace_keeps_caret_back_zero_and_allows_tone() {
+    let mut d = dispatcher();
+    assert_eq!(d.caret_back(), 0);
+    assert_eq!(replay_script(&mut d, "tieng<s "), "tiến |");
+    assert_eq!(replay_script(&mut d, "vieetj<j "), "việt |");
+    assert_eq!(replay_script(&mut d, "chaof<f "), "chào |");
+}

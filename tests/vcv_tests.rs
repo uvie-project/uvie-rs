@@ -1520,3 +1520,36 @@ fn quick_telex_cuosi_produces_cuoi() {
         result
     );
 }
+
+#[test]
+fn test_vcv_backspace_into_committed_rehydrates_composing_for_tone() {
+    use uvie::diff::Diffable;
+
+    let mut e = UltraFastViEngine::new();
+    let mut screen = String::new();
+
+    // "dduowcju" -> V-C-V split commits "được" and composes "u"
+    for ch in "dduowcju".chars() {
+        let (bs, suffix) = e.feed_diff(ch);
+        let sc: Vec<char> = screen.chars().collect();
+        screen = sc[..sc.len().saturating_sub(bs)].iter().collect::<String>();
+        screen.push_str(suffix);
+    }
+    assert_eq!(screen, "đượcu");
+
+    // Backspace 'u' and 'c' -> screen is "đượ"
+    for _ in 0..2 {
+        let (bs, suffix) = e.backspace_diff();
+        let sc: Vec<char> = screen.chars().collect();
+        screen = sc[..sc.len().saturating_sub(bs)].iter().collect::<String>();
+        screen.push_str(suffix);
+    }
+    assert_eq!(screen, "đượ");
+
+    // Now apply tone 's' -> re-hydrates "đượ" and produces "đướ"
+    let (bs, suffix) = e.feed_diff('s');
+    let sc: Vec<char> = screen.chars().collect();
+    screen = sc[..sc.len().saturating_sub(bs)].iter().collect::<String>();
+    screen.push_str(suffix);
+    assert_eq!(screen, "đướ");
+}

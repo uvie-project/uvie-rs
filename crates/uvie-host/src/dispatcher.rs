@@ -572,7 +572,9 @@ impl Dispatcher {
 
         // The engine consumed the backspace: the caret moved by the rendered
         // delta (inserted suffix chars minus erased chars).
-        self.caret_back -= out.chars().count() as isize - bs as isize;
+        if self.caret_back < 0 {
+            self.caret_back -= out.chars().count() as isize - bs as isize;
+        }
         let mut plan = Vec::new();
         push_plan(&mut plan, bs, 0, &out);
         Dispatch::Consume(plan)

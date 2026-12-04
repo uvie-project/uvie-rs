@@ -323,6 +323,34 @@ impl Diffable for UltraFastViEngine {
             return (0, &self.diff.diff_suffix);
         }
 
+        // Re-hydrate a remaining V-C-V committed syllable back into the live
+        // composing buffer when the user backspaced into it and now types a
+        // new key (e.g. "đượcu" -> bs -> bs -> "đượ" + 's' -> "đướ").
+        if self.diff.key_log.is_empty()
+            && !self.diff.diff_committed.is_empty()
+            && !self.diff.english_sticky
+            && !self.diff.word_raw_overflowed
+        {
+            if let Some(canon) = self.canonical_raw(&self.diff.diff_committed) {
+                let mut scratch = self.scratch_engine(false);
+                for &c in canon.iter() {
+                    let _ = scratch.feed_diff(c);
+                }
+                if scratch.committed_text_diff().is_empty()
+                    && *scratch.current_output_diff() == *self.diff.diff_committed
+                {
+                    self.diff.diff_committed.clear();
+                    self.diff.key_log = canon.clone();
+                    self.diff.word_raw = canon.clone();
+                    for s in &mut self.diff.snapshots {
+                        *s = None;
+                    }
+                    self.diff.snapshot_count = 0;
+                    self.rebuild_composing(&canon);
+                }
+            }
+        }
+
         // Push snapshot of state BEFORE this keystroke (for O(1) backspace).
         // This captures the state that backspace should restore to.
         self.diff.push_snapshot(ComposingSnapshot {
