@@ -38,6 +38,10 @@ impl ContextHint {
 #[derive(Clone)]
 pub struct ComposingSnapshot {
     pub buf: SylBuf,
+    /// The engine's raw keys: a tone cancel rewrites them, not just
+    /// `raw_len`, so backspace restores the bytes too.
+    pub raw: [u8; 24],
+    pub raw_caps: [bool; 24],
     pub raw_len: usize,
     pub raw_chars: CharVec<24>,
     pub key_log: CharVec<24>,
@@ -76,8 +80,7 @@ fn is_vietnamese_evidence(raw: &[char], rendered: &str) -> bool {
         return (crate::tables::is_top_vietnamese_syllable(rendered)
             || crate::tables::is_common_vietnamese_syllable(rendered))
             && !(crate::tables::is_english_override(raw)
-                || crate::tables::is_english_ambiguous_word(raw)
-                || crate::tables::is_english_doubled_key_word(raw));
+                || crate::tables::is_english_ambiguous_word(raw));
     }
     // A top Vietnamese particle of two letters or more that is not an English
     // function word ("em", "anh", "nha", "cho"): a sentence that already has

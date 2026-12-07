@@ -75,14 +75,6 @@ fn is_code_end_char(ch: char) -> bool {
 /// "it's", "I'm", "we'll", "they're", "I've", "I'd").
 const CONTRACTION_SUFFIXES: [&str; 7] = ["t", "s", "m", "ll", "re", "ve", "d"];
 
-/// English inflection suffixes a doubled-Telex-key stem may carry
-/// ("diff" + "ed" / "s" / "ing" / "er", "off" + "s").
-const DOUBLED_KEY_SUFFIXES: [&str; 7] = ["s", "es", "ed", "ing", "er", "ers", "ly"];
-
-/// Two-letter English words a double-press tone cancel produces ("iss" →
-/// "is", "ass" → "as", "orr" → "or", "iff" → "if", "uss" → "us").
-const TWO_LETTER_CANCEL_WORDS: [&str; 5] = ["as", "if", "is", "or", "us"];
-
 /// Case-insensitive `str` equality (`"Bánh"` == `"bánh"`).
 fn str_eq_ignore_case(a: &str, b: &str) -> bool {
     a.chars().count() == b.chars().count()
@@ -355,6 +347,8 @@ impl Diffable for UltraFastViEngine {
         // This captures the state that backspace should restore to.
         self.diff.push_snapshot(ComposingSnapshot {
             buf: self.buf.clone(),
+            raw: self.raw,
+            raw_caps: self.raw_caps,
             raw_len: self.raw_len,
             raw_chars: self.diff.raw_chars.clone(),
             key_log: self.diff.key_log.clone(),
@@ -454,6 +448,8 @@ impl Diffable for UltraFastViEngine {
                 self.diff.english_fallback = Some(EnglishFallback {
                     snap: ComposingSnapshot {
                         buf: self.buf.clone(),
+                        raw: self.raw,
+                        raw_caps: self.raw_caps,
                         raw_len: self.raw_len,
                         raw_chars: self.diff.raw_chars.clone(),
                         key_log: self.diff.key_log.clone(),
@@ -600,6 +596,8 @@ impl Diffable for UltraFastViEngine {
 
             // Restore engine state from snapshot.
             self.buf = snap.buf;
+            self.raw = snap.raw;
+            self.raw_caps = snap.raw_caps;
             self.raw_len = snap.raw_len;
             self.diff.raw_chars = snap.raw_chars;
             self.diff.key_log = snap.key_log;
@@ -819,8 +817,8 @@ impl UltraFastViEngine {
     ///
     /// The rules, in order (all gated by `set_english_override`):
     /// 1. dictionary — a known English word;
-    /// 2. code identifier / doubled tone key / ALL-CAPS acronym — the raw
-    ///    keystrokes are decisive whatever the context;
+    /// 2. code identifier / ALL-CAPS acronym — the raw keystrokes are
+    ///    decisive whatever the context;
     /// 3. restore-raw — the render cannot be a Vietnamese word;
     /// 4. ambiguous English word — the Vietnamese rarity score plus the
     ///    previous word decide ("how" after "Hello" is English, "hơ" after
@@ -832,8 +830,9 @@ impl UltraFastViEngine {
     /// ALL-CAPS acronym or a code identifier is not English proof and restores
     /// nothing in front of it ("car CI/CD" stays "cả CI/CD").
     ///
-    /// A double-press cancel commits the cancelled render ("carr" → "car")
-    /// unless the doubled key spells a genuinely English word ("off", "err").
+    /// A double-press cancel commits the cancelled render ("carr" → "car"):
+    /// a doubled-key word the dictionary protects is restored before the
+    /// separator and never reaches this rule ("sorrow", "mass").
     pub fn commit_with_boundary_diff(&mut self, boundary: char) -> (usize, &str) {
         // Nothing composing: there is no word to record. An idle commit (a
         // boundary key pressed after punctuation or a second Space) must not
@@ -883,12 +882,11 @@ impl UltraFastViEngine {
             return self.commit_contraction();
         }
 
-        // Raw-keystroke rules: a code identifier, an English word whose
-        // doubled Telex tone key the cancel sequence collapsed ("off" →
-        // "of"), an ALL-CAPS acronym the pipeline read as a rare syllable
-        // ("JIRA" → "JỈA"). None of them depends on the sentence context.
-        // A word that outgrew the raw buffer only knows its tail, so the
-        // restore would rewrite text the raw no longer covers: skip it.
+        // Raw-keystroke rules: a code identifier or an ALL-CAPS acronym the
+        // pipeline read as a rare syllable ("JIRA" → "JỈA"). None of them
+        // depends on the sentence context. A word that outgrew the raw buffer
+        // only knows its tail, so the restore would rewrite text the raw no
+        // longer covers: skip it.
         if gate
             && !self.diff.word_raw_overflowed
             && self.should_restore_code_or_english_token(boundary)
@@ -906,16 +904,7 @@ impl UltraFastViEngine {
         // Vietnamese word shows the literal keystrokes instead of the marks
         // the pipeline applied to it ("law" → "lă", "after" → "àtẻ"). Same
         // toggle as the dictionary — the host's "restore English" setting.
-        // A double-press cancel left a plain-ASCII render ("forr" → "for",
-        // "hoss" → "hos"): that render is what the user asked for, so the
-        // context rules below must not bring the cancelled key back.
-        let cancel_kept = gate && self.cancel_left_ascii_render();
-
-        if gate
-            && !cancel_kept
-            && !self.diff.word_raw_overflowed
-            && self.should_restore_raw_on_commit()
-        {
+        if gate && !self.diff.word_raw_overflowed && self.should_restore_raw_on_commit() {
             return self.commit_restoring_raw(retro_ok);
         }
 
@@ -924,11 +913,7 @@ impl UltraFastViEngine {
         // "bét") is restored when its Vietnamese reading is rare or the
         // previous committed word is English. Vietnamese context never
         // qualifies, so Vietnamese typing is unaffected.
-        if gate
-            && !cancel_kept
-            && !self.diff.word_raw_overflowed
-            && self.should_restore_ambiguous_english(ctx)
-        {
+        if gate && !self.diff.word_raw_overflowed && self.should_restore_ambiguous_english(ctx) {
             return self.commit_restoring_raw(retro_ok);
         }
 
@@ -941,12 +926,11 @@ impl UltraFastViEngine {
         let _ = entry_rendered.push_str(&self.diff.prev_rendered);
         // A plainly-typed English word needs no restore, but it still proves
         // the sentence is English: older ambiguous words may be restored. A
-        // word that outgrew the raw buffer only knows its tail — skip it.
-        // A word whose cancel collapsed to a known English word ("carr" →
-        // "car") proves it just the same.
+        // cancel that leaves an English word proves it just the same. A word
+        // that outgrew the raw buffer only knows its tail — skip it.
         let plain_english = retro_ok
             && !self.diff.word_raw_overflowed
-            && (self.cancel_render_is_english_word()
+            && (self.cancel_render_is_english_word(&entry_rendered)
                 || self.word_is_plain_english(&entry_rendered)
                 || self.hyphen_compound_is_english(&entry_rendered));
         let entry_had_cancel = self.diff.word_had_cancel;
@@ -1346,7 +1330,7 @@ impl UltraFastViEngine {
         let _ = full_screen.push_str(&self.diff.prev_rendered);
 
         // The spelling the user meant: a modifier-key cancel leaves no trace
-        // ("awware" → "aware"), a doubled tone key stays ("off", "diffed").
+        // ("awware" → "aware"), a doubled tone key stays ("mass", "sorrow").
         let effective = self.effective_word_raw();
 
         // Build target text (raw keystrokes, preserve case) in a stack buffer.
@@ -1487,12 +1471,13 @@ impl UltraFastViEngine {
             return true;
         }
         // Plain-letter differences come from intentional double-key cancels
-        // ("masster" → "master", "off" → "of") — those must stay. The one
-        // exception is a cancelled tone key between two `a` halves: that pair
-        // was a failed `aa` → `â`, and an open `â` syllable is never a
-        // Vietnamese word, so the literal keystrokes win ("rassa", "taxxa").
+        // ("masster" → "master", "off" → "of") — those must stay. A VNI
+        // cancel whose tone key was a digit leaves a non-letter on screen,
+        // so a failed `a…1…1…a` attempt keeps its literal keys ("ra11a").
         if screen.is_ascii() {
-            if Self::cancelled_a_circumflex_pair(&self.diff.word_raw, self.mode) {
+            if !screen.chars().all(|c| c.is_ascii_alphabetic())
+                && Self::cancelled_a_circumflex_pair(&self.diff.word_raw, self.mode)
+            {
                 return true;
             }
             // A modifier key the pipeline swallowed after the last visible
@@ -1513,9 +1498,6 @@ impl UltraFastViEngine {
     ///   the text before it (`feed_diff`, `a.b`) or the boundary char ends it
     ///   (`raw_chars`). `(` `/` `-` `:` `,` and a terminating `.` are normal
     ///   Vietnamese punctuation and never trigger;
-    /// - an English word with a doubled Telex tone key ("off", "diff",
-    ///   "lossless"): the second key is the cancel sequence, so the render
-    ///   lost a letter;
     /// - an ALL-CAPS acronym whose render is a rare Vietnamese syllable
     ///   ("JIRA" → "JỈA").
     fn should_restore_code_or_english_token(&self, boundary: char) -> bool {
@@ -1536,12 +1518,6 @@ impl UltraFastViEngine {
         if self.is_always_english_tech_word() {
             return true;
         }
-        if Self::is_english_suffixed_doubled_key(&self.diff.word_raw) {
-            return true;
-        }
-        if crate::tables::is_english_doubled_key_word(&self.diff.word_raw) {
-            return !self.cancel_render_is_english_word();
-        }
         self.should_restore_acronym()
     }
 
@@ -1553,28 +1529,6 @@ impl UltraFastViEngine {
             if c.is_ascii_lowercase() {
                 seen_lower = true;
             } else if seen_lower && c.is_ascii_uppercase() {
-                return true;
-            }
-        }
-        false
-    }
-
-    /// An English word built from a doubled-Telex-key stem plus an inflection
-    /// ("diff" + "ed"/"s"/"ing"/"er", "off" + "s"): the cancel collapsed a
-    /// letter, but the raw keystrokes are real English and must show as typed.
-    fn is_english_suffixed_doubled_key(raw: &[char]) -> bool {
-        for suffix in DOUBLED_KEY_SUFFIXES {
-            let n = suffix.len();
-            if raw.len() <= n {
-                continue;
-            }
-            let stem = &raw[..raw.len() - n];
-            let tail = &raw[raw.len() - n..];
-            let matches = tail
-                .iter()
-                .zip(suffix.chars())
-                .all(|(&a, b)| a.eq_ignore_ascii_case(&b));
-            if matches && crate::tables::is_english_doubled_key_word(stem) {
                 return true;
             }
         }
@@ -1688,60 +1642,6 @@ impl UltraFastViEngine {
         })
     }
 
-    /// A double-press cancel leaves the cancelled word on screen ("carr"
-    /// renders "car"), and that render is what the user asked for. When it is
-    /// itself a known English word of at least three letters, the
-    /// doubled-key English rule must not re-insert the cancelling key.
-    ///
-    /// A two-letter cancelled form ("of", "er") is too weak a signal: the
-    /// doubled key is far more likely part of a genuinely English word, so
-    /// "off" and "err" keep their keys.
-    fn cancel_render_is_english_word(&self) -> bool {
-        if !self.diff.word_had_cancel {
-            return false;
-        }
-        // The whole word on screen (V-C-V prefix + composing render).
-        let mut screen = crate::buffers::new_out_buffer();
-        let _ = screen.push_str(&self.diff.diff_committed);
-        let _ = screen.push_str(&self.diff.prev_rendered);
-        if !screen.chars().all(|c| c.is_ascii_alphabetic()) {
-            return false;
-        }
-        // Two-letter English words whose Telex keys get a tone ("is" → "í",
-        // "as" → "á"): the double press is the only way to type them, so the
-        // cancelled form wins over the rarer doubled spelling ("iss" → "is").
-        // "off" stays: it is far more common than "of" typed that way.
-        if screen.chars().count() == 2 {
-            let lower = screen.to_ascii_lowercase();
-            return TWO_LETTER_CANCEL_WORDS.contains(&lower.as_str());
-        }
-        if screen.chars().count() < 3 {
-            return false;
-        }
-        let mut chars = CharVec::<24>::new();
-        for c in screen.chars() {
-            if !chars.try_push(c) {
-                return false;
-            }
-        }
-        crate::tables::is_english_context_word(&screen)
-            || crate::tables::is_english_override(&chars)
-            || crate::tables::is_english_ambiguous_word(&chars)
-    }
-
-    /// A double-press cancel fired and the word on screen is plain ASCII
-    /// letters: the cancelled render, which must stay as it is.
-    fn cancel_left_ascii_render(&self) -> bool {
-        self.diff.word_had_cancel
-            && !self.diff.prev_rendered.is_empty()
-            && self
-                .diff
-                .diff_committed
-                .chars()
-                .chain(self.diff.prev_rendered.chars())
-                .all(|c| c.is_ascii_alphabetic())
-    }
-
     /// The word as it is on screen right now (V-C-V committed prefix + the
     /// composing render).
     fn screen_text(&self) -> OutBuffer {
@@ -1749,6 +1649,32 @@ impl UltraFastViEngine {
         let _ = screen.push_str(&self.diff.diff_committed);
         let _ = screen.push_str(&self.diff.prev_rendered);
         screen
+    }
+
+    /// Whether `text` is in the English tables, or `None` when it does not
+    /// fit the fixed `CharVec<24>`.
+    fn is_english_word_text(text: &str) -> Option<bool> {
+        let mut chars = CharVec::<24>::new();
+        for c in text.chars() {
+            if !chars.try_push(c) {
+                return None;
+            }
+        }
+        Some(
+            crate::tables::is_english_context_word(text)
+                || crate::tables::is_english_override(&chars)
+                || crate::tables::is_english_ambiguous_word(&chars),
+        )
+    }
+
+    /// A tone cancel leaves the cancelled render on screen ("carr" → "car").
+    /// When that render is an English word, it still proves the sentence is
+    /// English, however it was typed.
+    fn cancel_render_is_english_word(&self, screen: &str) -> bool {
+        if !self.diff.word_had_cancel {
+            return false;
+        }
+        Self::is_english_word_text(screen) == Some(true)
     }
 
     /// The word's keystrokes with every modifier-key cancel's consumed key
@@ -1883,7 +1809,7 @@ impl UltraFastViEngine {
 
     /// The finished token is English even though it needed no restore: it is
     /// already on screen as typed, and it is a context word, a dictionary
-    /// word, an ambiguous English word or a doubled-key word.
+    /// word or an ambiguous English word.
     fn word_is_plain_english(&self, screen: &str) -> bool {
         let effective = self.effective_word_raw();
         let mut raw = crate::buffers::new_out_buffer();
@@ -1893,10 +1819,7 @@ impl UltraFastViEngine {
         if screen != &*raw {
             return false;
         }
-        crate::tables::is_english_context_word(screen)
-            || crate::tables::is_english_override(&effective)
-            || crate::tables::is_english_ambiguous_word(&effective)
-            || crate::tables::is_english_doubled_key_word(&effective)
+        Self::is_english_word_text(screen) == Some(true)
     }
 
     /// How the newest committed word reads on screen — the sentence context
@@ -1913,8 +1836,8 @@ impl UltraFastViEngine {
         }
         // An ALL-CAPS acronym ("CI", "JIRA") is neither English nor Vietnamese
         // context: Vietnamese prose is full of them ("dùng cả CI/CD"). A word
-        // committed through an explicit cancel press ("carr" → "car") is the
-        // same: plain ASCII, no sentence-language signal.
+        // committed through an explicit cancel press ("carr" → "car") is
+        // neutral context for the next word.
         if prev.had_cancel || Self::is_all_caps_token(&prev.raw) {
             return PrevWordKind::Neutral;
         }
@@ -1951,19 +1874,12 @@ impl UltraFastViEngine {
         if crate::tables::is_english_context_word(&prev.rendered) {
             return PrevWordKind::English;
         }
-        let mut chars = crate::buffers::CharVec::<24>::new();
-        for c in prev.rendered.chars() {
-            if !chars.try_push(c) {
-                return PrevWordKind::Vietnamese;
-            }
-        }
         // A word this rule (or the dictionary) already restored to raw keeps
         // the chain going: "what is best" — "is" was restored, so "best" is.
-        if crate::tables::is_english_override(&chars)
-            || crate::tables::is_english_ambiguous_word(&chars)
-            || crate::tables::is_english_doubled_key_word(&chars)
-        {
-            return PrevWordKind::English;
+        match Self::is_english_word_text(&prev.rendered) {
+            None => return PrevWordKind::Vietnamese,
+            Some(true) => return PrevWordKind::English,
+            Some(false) => {}
         }
         // A real Vietnamese token keeps the sentence Vietnamese ("than" after
         // "các"), and so does a curated loanword ("file lát", "ok rét").

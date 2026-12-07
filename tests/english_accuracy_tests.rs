@@ -8,8 +8,8 @@
 //!    committed word decides the borderline ones;
 //! 2. retroactive fix — an English word restores the ambiguous words in front
 //!    of it ("this is a test" must not stay "thí í a tét");
-//! 3. doubled Telex tone keys — "off"/"diff"/"lossless" are English words,
-//!    not the cancel sequence ("masster" → "master" still cancels);
+//! 3. doubled Telex tone keys — "dismiss"/"lossless" are English words, not
+//!    the cancel sequence ("masster" → "master" still cancels);
 //! 4. ALL-CAPS acronyms — "JIRA"/"AX"/"DESC" whose render is a rare syllable
 //!    keep their letters ("VIEETJ" → "VIỆT" stays Vietnamese);
 //! 5. code identifiers — a word glued to a code char ("feed_diff", "a.b") or
@@ -176,15 +176,31 @@ fn retroactive_fix_restores_older_english_words() {
 }
 
 #[test]
+fn cancelled_english_words_prove_context() {
+    // A tone cancel that leaves an English word proves the sentence is
+    // English, so the ambiguous words in front of it are restored.
+    for (input, expected) in [
+        ("this is a carr ", "this is a car "),
+        ("this is hiss ", "this is his "),
+        ("this is off ", "this is of "),
+        // Real Vietnamese evidence in front of the cancel stays Vietnamese.
+        ("cos its carr ", "có ít car "),
+    ] {
+        assert_eq!(type_telex(input), expected, "input: {input:?}");
+    }
+}
+
+#[test]
 fn doubled_tone_keys_in_english_words() {
     for (input, expected) in [
-        // The second key is the Telex cancel, but the raw is an English word.
-        ("off ", "off "),
-        ("diff ", "diff "),
+        // The second key is the Telex cancel; the generated dictionary
+        // decides whether the English spelling survives or the cancel wins.
+        ("off ", "of "),
+        ("diff ", "dif "),
         ("lossless ", "lossless "),
         (
             "a diff of the lossless pass ",
-            "a diff of the lossless pass ",
+            "a dif of the lossless pass ",
         ),
         // Not English: the double key stays a cancel.
         ("masster ", "master "),
@@ -194,6 +210,70 @@ fn doubled_tone_keys_in_english_words() {
     ] {
         assert_eq!(type_telex(input), expected, "input: {input:?}");
     }
+}
+
+#[test]
+fn doubled_key_expected_live_and_commit() {
+    // The pinned contract: with override on, the last key already shows the
+    // committed word, including the words where the cancel wins.
+    for (word, live) in [
+        // 3-letter words keep the cancel; the third press types the double.
+        ("off", "of"),
+        ("offf", "off"),
+        ("ass", "as"),
+        ("err", "er"),
+        ("errr", "err"),
+        // A more frequent collapse wins: the cancel stays.
+        ("lisst", "list"),
+        ("pussh", "push"),
+        ("herr", "her"),
+        ("carr", "car"),
+        ("hiss", "his"),
+        ("diff", "dif"),
+        ("corr", "cor"),
+        ("difff", "diff"),
+        ("hoss", "hos"),
+        // A doubled key inside a real word keeps both letters.
+        ("sorrow", "sorrow"),
+        ("dismiss", "dismiss"),
+        ("duress", "duress"),
+        // Ordinary dictionary words and cancel mechanics.
+        ("less", "less"),
+        ("dessert", "dessert"),
+        ("marry", "marry"),
+        ("tariff", "tariff"),
+        ("gifxx", "gix"),
+        ("bafnf", "banf"),
+        ("different", "different"),
+        ("issue", "issue"),
+        ("moss", "moss"),
+        ("lossless", "lossless"),
+        ("mass", "mass"),
+    ] {
+        let mut host = Host::new();
+        for ch in word.chars() {
+            host.feed(ch);
+        }
+        assert_eq!(host.text, live, "live render for {word:?}");
+        host.word_break(' ');
+        assert_eq!(
+            host.text,
+            format!("{live} "),
+            "{word:?} changed when the space committed it"
+        );
+    }
+
+    // "less" then Backspace is "les", and committing keeps it "les".
+    let mut host = Host::new();
+    for ch in "less".chars() {
+        host.feed(ch);
+    }
+    let (bs, out) = host.engine.backspace_diff();
+    let out = out.to_string();
+    host.apply(bs, &out);
+    assert_eq!(host.text, "les");
+    host.word_break(' ');
+    assert_eq!(host.text, "les ");
 }
 
 #[test]
@@ -238,15 +318,16 @@ fn cancelled_tone_key_commits_the_render() {
         ("carr/", "car/"),
         ("carr the ", "car the "),
         ("carr CI/CD ", "car CI/CD "),
-        ("this is carr ", "this is car "),
-        // The doubled-key English words keep their keys.
-        ("off ", "off "),
-        ("diff ", "diff "),
+        // A doubled-key word follows the generated dictionary: "off"/"hiss"/
+        // "diff" leave the cancel, while "lossless"/"carry" keep their keys.
+        ("off ", "of "),
+        ("diff ", "dif "),
         ("lossless ", "lossless "),
         ("carry ", "carry "),
-        ("err ", "err "),
-        // Not English doubled-key words: the render stands.
-        ("tesst ", "test "),
+        ("err ", "er "),
+        // A dictionary prefix wins the key that completes it, so "tesst"
+        // stays literal instead of collapsing to "test".
+        ("tesst ", "tesst "),
         ("masster ", "master "),
         ("resset ", "reset "),
         ("toffo ", "tofo "),
@@ -348,7 +429,7 @@ fn top_vietnamese_words_survive_the_english_rules() {
         ("Hello how are you ", "Hello how are you "),
         (
             "a diff of the lossless pass ",
-            "a diff of the lossless pass ",
+            "a dif of the lossless pass ",
         ),
         ("what is best ", "what is best "),
     ] {

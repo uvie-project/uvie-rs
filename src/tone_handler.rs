@@ -1,6 +1,7 @@
 //! Tone key handling and tone carrier placement logic.
 
 use crate::engine::UltraFastViEngine;
+use crate::modes::{IS_TONE_KEY, IS_VOWEL};
 use crate::syllable::{F_CIRCUMFLEX, F_HORN, F_LITERAL, F_TONE_SET, Syl};
 use crate::tables::{nucleus_tone_target, onset_is_gi, onset_is_qu};
 use crate::validation::SyllableValidator;
@@ -110,10 +111,7 @@ impl ToneHandler for UltraFastViEngine {
                 new_s
             };
             self.buf.set(carrier_idx, reverted);
-
-            if self.raw_len > 0 {
-                self.raw_len -= 1;
-            }
+            self.drop_consumed_tone_keys();
             // The cancelling key is a LITERAL consonant for the rest of the
             // word: the user asked for the letter, not the tone. Mark it so
             // no later vowel merge or tone-key cleanup can re-read it as a
@@ -547,5 +545,35 @@ impl ToneHandler for UltraFastViEngine {
         s.flags |= F_CIRCUMFLEX | F_TONE_SET;
         s.tone = tone_val;
         s.recompute_out();
+    }
+}
+
+impl UltraFastViEngine {
+    /// After a double-press tone cancel, drop every tone key the syllable
+    /// consumed and keep the cancelling key as the literal letter ("gifxx" →
+    /// "gix").
+    ///
+    /// The syllable was valid until this key, so past its first vowel a tone
+    /// key was consumed — no Vietnamese coda is a tone key. Onset keys before
+    /// that vowel stay ("xa", "tr").
+    fn drop_consumed_tone_keys(&mut self) {
+        let Some(last) = self.raw_len.checked_sub(1) else {
+            return;
+        };
+        let classify = &self.mode.classify;
+        let Some(start) = (0..last).find(|&i| classify[self.raw[i] as usize] & IS_VOWEL != 0)
+        else {
+            self.raw_len = last;
+            return;
+        };
+        let mut kept = start;
+        for i in start..=last {
+            if i == last || classify[self.raw[i] as usize] & IS_TONE_KEY == 0 {
+                self.raw[kept] = self.raw[i];
+                self.raw_caps[kept] = self.raw_caps[i];
+                kept += 1;
+            }
+        }
+        self.raw_len = kept;
     }
 }

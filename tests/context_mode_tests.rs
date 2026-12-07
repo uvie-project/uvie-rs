@@ -5,8 +5,8 @@
 //!
 //! 1. a modifier-key cancel ("aww", "aa" after `â`) leaves no trace: every
 //!    rebuild from the raw keystrokes drops the consumed key ("awware" →
-//!    "aware", "newws" → "news"), while a doubled tone key stays ("off",
-//!    "diffed", "mass" are genuine English spellings);
+//!    "aware", "newws" → "news"), while genuinely English doubled keys stay
+//!    ("dismiss", "lossless", "mass");
 //! 2. the sentence remembers that it already contains a Vietnamese word, and
 //!    an ambiguous word in such a sentence keeps its Vietnamese reading;
 //! 3. the host's `ContextHint` (a NaturalLanguage verdict over
@@ -135,18 +135,19 @@ fn cancel_pair_collapses_to_one_literal_key() {
         ("aww ", "aw "),
         ("aww", "aw"),
         ("awwa ", "awa "),
-        // A doubled tone key already collapsed; the cancel must survive the
-        // new mechanism unchanged.
+        // A plain double-press cancel still collapses; a doubled-key word
+        // the generator protects restores its spelling, and one it leaves
+        // out keeps the cancelled render.
         ("carr ", "car "),
+        ("off ", "of "),
+        ("diff ", "dif "),
+        ("diffed ", "difed "),
         ("rassa ", "rasa "),
-        ("tesst ", "test "),
+        ("tesst ", "tesst "),
         ("resset ", "reset "),
         ("masster ", "master "),
-        ("hoss ", "hoss "),
-        // Words whose doubled key IS the spelling keep every key.
-        ("off ", "off "),
-        ("diff ", "diff "),
-        ("diffed ", "diffed "),
+        ("hoss ", "hos "),
+        // A real English word keeps both letters.
         ("coffee ", "coffee "),
         ("staff ", "staff "),
         ("lossless ", "lossless "),
@@ -326,7 +327,7 @@ fn two_letter_words_typed_with_a_cancel() {
         ("iff ", "if "),
         ("uss ", "us "),
         // Real English words keep their doubled keys.
-        ("off ", "off "),
+        ("off ", "of "),
         ("kiss ", "kiss "),
         ("miss ", "miss "),
         ("issue ", "issue "),

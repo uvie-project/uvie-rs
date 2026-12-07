@@ -281,13 +281,12 @@ fn diff_english_blob() {
 fn diff_double_tone_cancel() {
     assert_diff("vess", "ves");
     assert_diff("teff", "tef");
-    // Words ending in a doubled tone key are only kept in the English
-    // override dict when they are common (top ~10k of the corpus): "pass"
-    // stays literal, but rare "tess" falls through to the standard cancel
-    // and collapses to "tes".
+    // A doubled-key word is in the dictionary unless its collapsed form is a
+    // more frequent, unprotected, untypeable English word: "pass" stays
+    // literal, while "hiss" collapses to "his" and "buss" to "bus".
     assert_diff("pass", "pass");
-    assert_diff("tess", "tes");
-    assert_diff("cass", "cas");
+    assert_diff("hiss", "his");
+    assert_diff("buss", "bus");
 }
 
 #[test]
