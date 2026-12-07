@@ -926,10 +926,12 @@ impl UltraFastViEngine {
         let _ = entry_rendered.push_str(&self.diff.prev_rendered);
         // A plainly-typed English word needs no restore, but it still proves
         // the sentence is English: older ambiguous words may be restored. A
-        // word that outgrew the raw buffer only knows its tail — skip it.
+        // cancel that leaves an English word proves it just the same. A word
+        // that outgrew the raw buffer only knows its tail — skip it.
         let plain_english = retro_ok
             && !self.diff.word_raw_overflowed
-            && (self.word_is_plain_english(&entry_rendered)
+            && (self.cancel_render_is_english_word(&entry_rendered)
+                || self.word_is_plain_english(&entry_rendered)
                 || self.hyphen_compound_is_english(&entry_rendered));
         let entry_had_cancel = self.diff.word_had_cancel;
         // The raw keystrokes no longer describe the whole word: the entry
@@ -1649,6 +1651,32 @@ impl UltraFastViEngine {
         screen
     }
 
+    /// Whether `text` is in the English tables, or `None` when it does not
+    /// fit the fixed `CharVec<24>`.
+    fn is_english_word_text(text: &str) -> Option<bool> {
+        let mut chars = CharVec::<24>::new();
+        for c in text.chars() {
+            if !chars.try_push(c) {
+                return None;
+            }
+        }
+        Some(
+            crate::tables::is_english_context_word(text)
+                || crate::tables::is_english_override(&chars)
+                || crate::tables::is_english_ambiguous_word(&chars),
+        )
+    }
+
+    /// A tone cancel leaves the cancelled render on screen ("carr" → "car").
+    /// When that render is an English word, it still proves the sentence is
+    /// English, however it was typed.
+    fn cancel_render_is_english_word(&self, screen: &str) -> bool {
+        if !self.diff.word_had_cancel {
+            return false;
+        }
+        Self::is_english_word_text(screen) == Some(true)
+    }
+
     /// The word's keystrokes with every modifier-key cancel's consumed key
     /// removed — the spelling of the word the user meant ("awware" →
     /// "aware", "newws" → "news", "aww" → "aw").
@@ -1791,9 +1819,7 @@ impl UltraFastViEngine {
         if screen != &*raw {
             return false;
         }
-        crate::tables::is_english_context_word(screen)
-            || crate::tables::is_english_override(&effective)
-            || crate::tables::is_english_ambiguous_word(&effective)
+        Self::is_english_word_text(screen) == Some(true)
     }
 
     /// How the newest committed word reads on screen — the sentence context
@@ -1810,8 +1836,8 @@ impl UltraFastViEngine {
         }
         // An ALL-CAPS acronym ("CI", "JIRA") is neither English nor Vietnamese
         // context: Vietnamese prose is full of them ("dùng cả CI/CD"). A word
-        // committed through an explicit cancel press ("carr" → "car") is the
-        // same: plain ASCII, no sentence-language signal.
+        // committed through an explicit cancel press ("carr" → "car") is
+        // neutral context for the next word.
         if prev.had_cancel || Self::is_all_caps_token(&prev.raw) {
             return PrevWordKind::Neutral;
         }
@@ -1848,18 +1874,12 @@ impl UltraFastViEngine {
         if crate::tables::is_english_context_word(&prev.rendered) {
             return PrevWordKind::English;
         }
-        let mut chars = crate::buffers::CharVec::<24>::new();
-        for c in prev.rendered.chars() {
-            if !chars.try_push(c) {
-                return PrevWordKind::Vietnamese;
-            }
-        }
         // A word this rule (or the dictionary) already restored to raw keeps
         // the chain going: "what is best" — "is" was restored, so "best" is.
-        if crate::tables::is_english_override(&chars)
-            || crate::tables::is_english_ambiguous_word(&chars)
-        {
-            return PrevWordKind::English;
+        match Self::is_english_word_text(&prev.rendered) {
+            None => return PrevWordKind::Vietnamese,
+            Some(true) => return PrevWordKind::English,
+            Some(false) => {}
         }
         // A real Vietnamese token keeps the sentence Vietnamese ("than" after
         // "các"), and so does a curated loanword ("file lát", "ok rét").

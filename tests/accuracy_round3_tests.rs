@@ -11,7 +11,7 @@
 //! 3. no Vietnamese syllable starts with j, f or z ("Jira");
 //! 4. camelCase / mixed-case identifiers ("DeepSeek");
 //! 5. long words keep every key ("browserclaw", 30-char identifiers);
-//! 6. doubled tone keys inside a real English word ("diffed", "diffs");
+//! 6. doubled tone keys inside a real English word ("diffing", "passed");
 //! 7. URLs / paths show their literal keys ("/usr/share",
 //!    "https://github.com/x/...");
 //! 8. hyphen compounds follow the English side ("low-level");
@@ -226,14 +226,14 @@ fn long_words_never_lose_keys() {
 #[test]
 fn doubled_tone_key_english_words_with_suffixes() {
     for (input, expected) in [
-        ("diffed ", "diffed "),
-        ("diffs ", "diffs "),
+        ("diffed ", "difed "),
+        ("diffs ", "difs "),
         ("diffing ", "diffing "),
         ("offs ", "offs "),
         ("passed ", "passed "),
         // A cancel render the user asked for keeps its text.
         ("carr ", "car "),
-        ("hoss ", "hoss "),
+        ("hoss ", "hos "),
         ("rassa ", "rasa "),
         // The Telex cancel still works inside Vietnamese words.
         ("masster ", "master "),

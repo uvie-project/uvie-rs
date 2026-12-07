@@ -8,8 +8,8 @@
 //!    committed word decides the borderline ones;
 //! 2. retroactive fix — an English word restores the ambiguous words in front
 //!    of it ("this is a test" must not stay "thí í a tét");
-//! 3. doubled Telex tone keys — "off"/"diff"/"lossless" are English words,
-//!    not the cancel sequence ("masster" → "master" still cancels);
+//! 3. doubled Telex tone keys — "dismiss"/"lossless" are English words, not
+//!    the cancel sequence ("masster" → "master" still cancels);
 //! 4. ALL-CAPS acronyms — "JIRA"/"AX"/"DESC" whose render is a rare syllable
 //!    keep their letters ("VIEETJ" → "VIỆT" stays Vietnamese);
 //! 5. code identifiers — a word glued to a code char ("feed_diff", "a.b") or
@@ -176,16 +176,31 @@ fn retroactive_fix_restores_older_english_words() {
 }
 
 #[test]
+fn cancelled_english_words_prove_context() {
+    // A tone cancel that leaves an English word proves the sentence is
+    // English, so the ambiguous words in front of it are restored.
+    for (input, expected) in [
+        ("this is a carr ", "this is a car "),
+        ("this is hiss ", "this is his "),
+        ("this is off ", "this is of "),
+        // Real Vietnamese evidence in front of the cancel stays Vietnamese.
+        ("cos its carr ", "có ít car "),
+    ] {
+        assert_eq!(type_telex(input), expected, "input: {input:?}");
+    }
+}
+
+#[test]
 fn doubled_tone_keys_in_english_words() {
     for (input, expected) in [
         // The second key is the Telex cancel; the generated dictionary
         // decides whether the English spelling survives or the cancel wins.
         ("off ", "of "),
-        ("diff ", "diff "),
+        ("diff ", "dif "),
         ("lossless ", "lossless "),
         (
             "a diff of the lossless pass ",
-            "a diff of the lossless pass ",
+            "a dif of the lossless pass ",
         ),
         // Not English: the double key stays a cancel.
         ("masster ", "master "),
@@ -208,15 +223,17 @@ fn doubled_key_expected_live_and_commit() {
         ("ass", "as"),
         ("err", "er"),
         ("errr", "err"),
-        // A top-10k collapse wins: the cancel stays.
+        // A more frequent collapse wins: the cancel stays.
+        ("lisst", "list"),
+        ("pussh", "push"),
         ("herr", "her"),
         ("carr", "car"),
         ("hiss", "his"),
-        // The collapse is below the floor: restore on the last key.
-        ("diff", "diff"),
-        ("difff", "difff"),
-        ("hoss", "hoss"),
-        // Mid-word doubled keys.
+        ("diff", "dif"),
+        ("corr", "cor"),
+        ("difff", "diff"),
+        ("hoss", "hos"),
+        // A doubled key inside a real word keeps both letters.
         ("sorrow", "sorrow"),
         ("dismiss", "dismiss"),
         ("duress", "duress"),
@@ -301,10 +318,10 @@ fn cancelled_tone_key_commits_the_render() {
         ("carr/", "car/"),
         ("carr the ", "car the "),
         ("carr CI/CD ", "car CI/CD "),
-        // A doubled-key word follows the generated dictionary: "off"/"hiss"
-        // leave the cancel, while "diff"/"lossless"/"carry" keep their keys.
+        // A doubled-key word follows the generated dictionary: "off"/"hiss"/
+        // "diff" leave the cancel, while "lossless"/"carry" keep their keys.
         ("off ", "of "),
-        ("diff ", "diff "),
+        ("diff ", "dif "),
         ("lossless ", "lossless "),
         ("carry ", "carry "),
         ("err ", "er "),
@@ -412,7 +429,7 @@ fn top_vietnamese_words_survive_the_english_rules() {
         ("Hello how are you ", "Hello how are you "),
         (
             "a diff of the lossless pass ",
-            "a diff of the lossless pass ",
+            "a dif of the lossless pass ",
         ),
         ("what is best ", "what is best "),
     ] {

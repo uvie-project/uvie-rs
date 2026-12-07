@@ -282,8 +282,8 @@ fn diff_double_tone_cancel() {
     assert_diff("vess", "ves");
     assert_diff("teff", "tef");
     // A doubled-key word is in the dictionary unless its collapsed form is a
-    // top-10k, unprotected, untypeable English word: "pass" stays literal,
-    // while "hiss" collapses to "his" and "buss" to "bus".
+    // more frequent, unprotected, untypeable English word: "pass" stays
+    // literal, while "hiss" collapses to "his" and "buss" to "bus".
     assert_diff("pass", "pass");
     assert_diff("hiss", "his");
     assert_diff("buss", "bus");

@@ -279,7 +279,7 @@ never legal in `is_valid_vietnamese`. Three pieces, mirroring the /uə/
    Trade-off: sequences like `afghan` now render `àgha` mid-word (the
    'f' resolves as a tone on 'a' + `gh` onset) — an accepted loss since
    f/j/w/z are never Vietnamese consonants, and the dictionary override
-   (18,591 words) restores them on completion.
+   (18,531 words) restores them on completion.
 
 ### Accuracy Improvement (2026-08)
 Onset↔nucleus distribution check (`onset_nucleus_compatible` in
@@ -368,10 +368,10 @@ restore rules; all gated by `set_english_override`:
   ("API cos" → "API có").
 - **Doubled tone keys**: an English word with a doubled Telex tone key lives
   in the per-keystroke dictionary and is restored on the key that completes
-  it ("diff", "sorrow", "mass"). The generator leaves a word out when its
-  collapse is a top-10k, more frequent, unprotected English word that cannot
-  be typed directly ("hiss" → "his", "carr" → "car"); 3-letter words keep
-  the cancel ("off" → "of", "err" → "er"), and a third press types the
+  it ("dismiss", "sorrow", "mass"). The generator leaves a word out when its
+  collapse is a more frequent, unprotected English word that cannot be typed
+  directly ("hiss" → "his", "carr" → "car"); 3-letter words
+  keep the cancel ("off" → "of", "err" → "er"), and a third press types the
   double ("offf" → "off"). Non-English sequences still cancel as usual
   ("masster" → "master"). Cancelled ring entries keep `had_cancel` so the
   retro fix never rewrites them back.
@@ -408,7 +408,7 @@ wrong by `vi_corpus_tests.rs`) and a 17k-word English/tech prose sample.
   hyphen compounds with an English side, and contractions ("didn't") show
   their literal keys.
 - A doubled-key dictionary word followed by an English suffix stays raw
-  through sticky passthrough ("diffed", "diffs").
+  through sticky passthrough ("errored", "losslessly").
 - A word that fills the 24-key raw buffer switches to literal passthrough
   (`begin_raw_passthrough`) instead of dropping keys.
 
@@ -542,7 +542,7 @@ per-keystroke `ComposingSnapshot` (856 bytes) is 5-20% of `feed_diff`; it buys
 O(1) backspace and was left alone (about 200 ns per keystroke in total).
 
 ### English Dictionary Override (2026-08, expanded 2026-10)
-`src/tables/english.rs` — 18,591 common English words that produce garbled
+`src/tables/english.rs` — 18,531 common English words that produce garbled
 Vietnamese+English hybrids (e.g. `character`→`chẩcter`, `safari`→`sầri`,
 `good`→`gôd`, `book`→`bôk`). Sorted static `&[&str]` array with O(log n)
 binary search — zero heap, zero dependencies, `no_std`-compatible.
@@ -558,10 +558,10 @@ are dropped unless the English word is common (top ~20k of the corpus) —
 rare English loses to Vietnamese intent; common English wins, matching
 the curated list's own precedent ("dust", "data"). Doubled tone keys
 (ss/ff/rr/xx/jj) follow the same base rule, with one exception: a word is
-left out when its collapsed form is a top-10k, more frequent English word
-that is not itself protected and cannot be typed directly (`hiss` → `his`).
-Words of 3 letters keep the cancel (`off` → `of`); a third press types the
-double (`offf` → `off`).
+left out when its collapsed form is a more frequent English word that is
+not itself protected and cannot be typed directly (`hiss` → `his`). Words
+of 3 letters keep the cancel (`off` → `of`); a third press types the double
+(`offf` → `off`).
 
 The feature can be toggled per engine (`set_english_override` /
 `uvie_engine_set_english_override`, default on) so hosts can expose a

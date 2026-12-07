@@ -17,11 +17,11 @@
 //! so the English reading must win for those.
 //!
 //! A doubled-key word (ss/ff/rr/xx/jj anywhere) is left out when its collapsed
-//! form is a top-10k English word ranked higher, is not itself in the
-//! dictionary, and cannot be typed directly: the double press is the only way
+//! form is a more frequent English word, is not itself in the dictionary, and
+//! cannot be typed directly: the double press is the only way
 //! to type "of"/"as"/"his", so "off"/"ass"/"hiss" keep the cancel. A collapse
-//! that is rarer ("less" -> "les"), typeable ("dessert" -> "desert") or below
-//! the top 10k ("diff" -> "dif") stays English.
+//! that is rarer ("less" -> "les") or typeable ("dessert" -> "desert") stays
+//! English.
 use std::collections::{HashMap, HashSet};
 use uvie::UltraFastViEngine;
 use uvie::diff::Diffable;
@@ -94,10 +94,6 @@ fn needs_nonadjacent_double(word: &str, render: &str) -> bool {
 /// Telex tone keys: a doubled one is the cancel sequence ("off" -> "of").
 const TONE_KEYS: [u8; 5] = [b's', b'f', b'r', b'x', b'j'];
 
-/// Only a genuinely common collapsed form earns the cancel; rank noise past
-/// this floor must not beat the English spelling ("diff" -> "dif").
-const EXCEPTION_TOP_RANK: usize = 10_000;
-
 /// Every spelling with one letter of a doubled tone pair removed ("off" ->
 /// "of", "hiss" -> "his"). Words with two pairs yield both collapses.
 fn collapsed_forms(word: &str) -> Vec<String> {
@@ -117,9 +113,9 @@ fn collapsed_forms(word: &str) -> Vec<String> {
 }
 
 /// True when the Telex cancel must win over this English word: collapsing a
-/// doubled tone key gives a top-10k English word that is more frequent, is not
-/// protected by the dictionary itself and cannot be typed directly
-/// ("off" -> "of", "hiss" -> "his").
+/// doubled tone key gives a more frequent English word that is not protected
+/// by the dictionary itself and cannot be typed directly ("off" -> "of",
+/// "hiss" -> "his").
 fn doubled_cancel_wins(
     word: &str,
     rank: usize,
@@ -130,10 +126,7 @@ fn doubled_cancel_wins(
         let Some(&collapsed_rank) = ranks.get(collapsed.as_str()) else {
             return false;
         };
-        collapsed_rank < rank
-            && collapsed_rank < EXCEPTION_TOP_RANK
-            && !dict.contains(&collapsed)
-            && render(&collapsed) != collapsed
+        collapsed_rank < rank && !dict.contains(&collapsed) && render(&collapsed) != collapsed
     })
 }
 
