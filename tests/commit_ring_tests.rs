@@ -271,7 +271,9 @@ fn delete_char_at_closed_rhyme_words_stays_editable() {
     commit_word(&mut e, "dduowcj", ' ');
     // "được" -> "đượ", then re-typing 'c' restores "được"
     assert!(e.delete_char_at_caret(0));
-    let (bs, fwd, out) = e.edit_at_caret_diff(0, 'c').expect("đượ should be editable");
+    let (bs, fwd, out) = e
+        .edit_at_caret_diff(0, 'c')
+        .expect("đượ should be editable");
     assert_eq!(fwd, 0);
     let mut word: Vec<char> = "đượ".chars().collect();
     for _ in 0..bs {
@@ -284,7 +286,9 @@ fn delete_char_at_closed_rhyme_words_stays_editable() {
     let mut e2 = UltraFastViEngine::new();
     commit_word(&mut e2, "nguowif", ' ');
     assert!(e2.delete_char_at_caret(0));
-    let (bs2, fwd2, out2) = e2.edit_at_caret_diff(0, 'i').expect("ngườ should be editable");
+    let (bs2, fwd2, out2) = e2
+        .edit_at_caret_diff(0, 'i')
+        .expect("ngườ should be editable");
     assert_eq!(fwd2, 0);
     let mut word2: Vec<char> = "ngườ".chars().collect();
     for _ in 0..bs2 {
