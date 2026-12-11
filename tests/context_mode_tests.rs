@@ -142,11 +142,12 @@ fn cancel_pair_collapses_to_one_literal_key() {
         ("tesst ", "test "),
         ("resset ", "reset "),
         ("masster ", "master "),
-        ("hoss ", "hoss "),
-        // Words whose doubled key IS the spelling keep every key.
-        ("off ", "off "),
-        ("diff ", "diff "),
-        ("diffed ", "diffed "),
+        ("hoss ", "hos "),
+        // A cancel the user saw is final; "offf" types "off".
+        ("off ", "of "),
+        ("offf ", "off "),
+        ("diff ", "dif "),
+        ("diffed ", "difed "),
         ("coffee ", "coffee "),
         ("staff ", "staff "),
         ("lossless ", "lossless "),
@@ -325,8 +326,8 @@ fn two_letter_words_typed_with_a_cancel() {
         ("orr ", "or "),
         ("iff ", "if "),
         ("uss ", "us "),
-        // Real English words keep their doubled keys.
-        ("off ", "off "),
+        // A cancel the user saw is final; dictionary words show their double.
+        ("off ", "of "),
         ("kiss ", "kiss "),
         ("miss ", "miss "),
         ("issue ", "issue "),

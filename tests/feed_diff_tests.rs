@@ -298,11 +298,10 @@ fn diff_double_tone_cancel_survives_dictionary_commit() {
     // that cannot become a dictionary word resumes Vietnamese processing, so
     // the cancel keeps working for every such word.
     assert_diff("masster", "master");
-    // A bare consonant tail carries no Vietnamese transform, so the literal
-    // keystrokes stay until the tail reads as Vietnamese ("masste" → the
-    // tone in "ter" is what re-opens the word).
-    assert_diff("masst", "masst");
-    assert_diff("masste", "masste");
+    // Any consonant tail that leaves the dictionary re-applies the cancel
+    // the user pressed ("massk" → "mask").
+    assert_diff("masst", "mast");
+    assert_diff("masste", "maste");
     assert_diff("passter", "paster");
     assert_diff("misster", "mister");
     assert_diff("messter", "mester");
@@ -330,16 +329,16 @@ fn diff_double_tone_cancel_keeps_dictionary_words() {
     assert_diff("password", "password");
     assert_diff("passerby", "passerby");
     assert_diff("correctness", "correctness");
-    // English compounds whose tail stays literal are English intent — the
-    // cancel only re-opens the word when the tail reads as Vietnamese.
-    assert_diff("passkey", "passkey");
-    assert_diff("passcode", "passcode");
-    assert_diff("passphrase", "passphrase");
-    assert_diff("passthrough", "passthrough");
-    assert_diff("misspeak", "misspeak");
-    assert_diff("misspelt", "misspelt");
-    assert_diff("misspend", "misspend");
-    assert_diff("mossback", "mossback");
+    // Compounds outside the dictionary collapse like "massk" → "mask"
+    // (accepted trade-off: type "passskey" for the literal double).
+    assert_diff("passkey", "paskey");
+    assert_diff("passcode", "pascode");
+    assert_diff("passphrase", "pasphrase");
+    assert_diff("passthrough", "pasthrough");
+    assert_diff("misspeak", "mispeak");
+    assert_diff("misspelt", "mispelt");
+    assert_diff("misspend", "mispend");
+    assert_diff("mossback", "mosback");
 }
 
 #[test]

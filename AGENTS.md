@@ -366,16 +366,9 @@ rules; all gated by `set_english_override`, none on the per-keystroke path:
   "cả CI/CD", "nos goij API" stays "nó gọi API"). `prev_word_kind` reads such
   a word as Neutral, so it is no English context for the next word either
   ("API cos" → "API có").
-- **Doubled tone keys** (`ENGLISH_DOUBLED_KEY_WORDS`): off, diff, staff keep
-  their letters; non-English sequences still cancel ("masster" → "master").
-  An explicit cancel press wins when its render is itself a known English
-  word of 3+ letters: "carr" commits "car", not "carr" (`word_had_cancel` in
-  `DiffState`, set by the double-same-tone-key cancel in `tone_handler`;
-  cancelled ring entries keep `had_cancel` so the retro fix never rewrites
-  them back). Two-letter cancelled forms ("of", "er") keep the raw word
-  ("off", "err"). Any other cancel that leaves a plain-ASCII render keeps
-  that render: the restore-raw and ambiguous rules skip it
-  (`cancel_left_ascii_render`), so "rassa" → "rasa", "dosse" → "dose".
+- **Doubled tone keys**: superseded by "A cancel is final" below — the
+  doubled-key word list no longer restores at the boundary; words of 5+
+  letters in it show their double while typing instead.
 - **ALL-CAPS acronyms**: 2..=5 capitals whose render is not a common
   Vietnamese syllable stay literal (JIRA, AX, OS); "VIỆT NAM" is kept.
 - **Code tokens**: `note_separator(ch)` records the separator char;
@@ -393,6 +386,44 @@ A macOS CGEventTap delivers a passed-through key before anything it posts, so
 uvie-mac consumes the boundary key whenever the plan is non-empty, applies
 the plan, then re-posts the separator (text for Space/punctuation, the
 original keycode + flags for Enter).
+
+### A cancel is final (2026-12)
+Bug: "usser" showed "user" while typing (the second `s` cancels the sắc) but
+Space turned it back into "usser"; "err" → "er" → "err", "massk" → "massk".
+Root cause: the commit-time English rules (dictionary, doubled-key word list,
+the suffixed doubled-key stem rule "uss"+"er", restore-raw, ambiguous) read
+`word_raw`, which still holds the cancelled key, so the boundary re-inserted
+a key the screen had already dropped — whichever rule happened to match.
+The fix is one invariant, not per-word rules (tests:
+`tests/cancel_is_final_tests.rs`, a property check over 40k English words,
+every 22k syllable + doubled tone key + tail, and 30k random sequences):
+
+- **Commit** (`commit_with_boundary_diff`): when a double-press tone cancel
+  fired and the screen shows the pipeline's plain-letter/digit render
+  (`cancel_kept_on_screen`: not a sticky dictionary word, no Vietnamese marks
+  left elsewhere in the word), only the code-token rules may restore the keys
+  (`should_restore_code_token`: glued code chars, URL, camelCase, j/f/z
+  onset — they undo every transform of a literal token). Dictionary,
+  contraction, doubled-key, hyphen, restore-raw and ambiguous rules are
+  skipped. "usser" → "user", "err" → "er", "off" → "of", "ra11a" (VNI) →
+  "ra1a". A third press types the literal double ("offf" → "off").
+- **English doubles show while typing**: a cancelled word of 5+ letters that
+  is in `ENGLISH_DOUBLED_KEY_WORDS` (and whose collapsed render is not itself
+  English) fires the per-keystroke override like the dictionary does
+  ("chess", "sorrow", "darkness" show their double at the second key, never as
+  a surprise at Space). Shorter words are syllable-sized and keep the cancel.
+- **Leaving the dictionary re-applies the cancel**: the sticky fallback
+  (`english_fallback`) no longer requires the tail to read as Vietnamese.
+  A consonant tail that makes the word neither a dictionary prefix nor a
+  doubled-key-word prefix (`is_english_doubled_key_prefix`) re-renders the
+  word with the cancel: "massk" → "mask", "masst" → "mast", "masss" → "mass".
+  Vowel/non-letter tails stay English ("diff"+"ed" via the list, "masses").
+  Trade-off: compounds outside both lists collapse ("passkey" → "paskey";
+  type "passskey").
+
+Measured on the first 30k English corpus words: 50 fewer Space-time rewrites
+(183 → 133, the rest are restore-raw of marked renders); 4 words change
+(off, err, oss, ess now commit the cancel). Syllable audit unchanged.
 
 ### Accuracy round 3 (2026-11)
 Measured on `crates/uvie-host/tests/data/vi_mix*.txt` (100 chat/tech
@@ -604,14 +635,11 @@ raw, which used to make the cancel untypeable for every such word
   the pipeline actually collapsed a key (`raw_chars.len() <
   key_log.len()`, so a word like `class` whose `ss` stayed literal is
   not treated as a cancel).
-- While that fallback is live, the word is re-opened as Vietnamese only
-  when all three hold: the tail's first key is a consonant (a vowel tail
-  is English — `mass`+`ive`, `less`+`er` — and re-interpreting it merges
-  the vowel into the committed syllable, `lesser`→"lể"), the extended
-  word is not a dictionary prefix, and the tail reads as Vietnamese
-  (`tail_reads_as_vietnamese`: its own render carries a tone/modifier
-  mark — `ter`→"tẻ", while `key`/`code`/`less`/`through` stay literal)
-  with the re-rendered word staying plain letters
+- While that fallback is live, the word is re-opened as Vietnamese
+  when: the tail's first key is a consonant (a vowel tail is English —
+  `mass`+`ive`, `less`+`er`), the extended word is neither a dictionary
+  prefix nor a doubled-key-word prefix, and the re-rendered word stays
+  plain letters
   (`word_renders_plain`: no Vietnamese diacritics — `restlessness` must
   not become "rétlesnes"). Then `fallback_to_vietnamese` restores the
   saved state, replays the tail and diffs the raw text on screen to the
