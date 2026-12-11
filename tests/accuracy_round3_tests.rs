@@ -226,14 +226,16 @@ fn long_words_never_lose_keys() {
 #[test]
 fn doubled_tone_key_english_words_with_suffixes() {
     for (input, expected) in [
-        ("diffed ", "diffed "),
-        ("diffs ", "diffs "),
+        // A 4-letter cancel is final; the third press types the double.
+        ("diffed ", "difed "),
+        ("difffed ", "diffed "),
+        ("diffs ", "difs "),
         ("diffing ", "diffing "),
         ("offs ", "offs "),
         ("passed ", "passed "),
         // A cancel render the user asked for keeps its text.
         ("carr ", "car "),
-        ("hoss ", "hoss "),
+        ("hoss ", "hos "),
         ("rassa ", "rasa "),
         // The Telex cancel still works inside Vietnamese words.
         ("masster ", "master "),

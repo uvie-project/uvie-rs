@@ -12938,6 +12938,23 @@ pub fn is_english_doubled_key_word(word: &[char]) -> bool {
     !word.is_empty() && contains_chars(ENGLISH_DOUBLED_KEY_WORDS, word)
 }
 
+/// Returns `true` when `word` is an English doubled-tone-key word or a
+/// prefix of one ("lossl" → "lossless"). Only called while a
+/// dictionary word that swallowed a cancel key is being extended.
+#[inline]
+pub fn is_english_doubled_key_prefix(word: &[char]) -> bool {
+    if word.is_empty() {
+        return false;
+    }
+    let table = ENGLISH_DOUBLED_KEY_WORDS;
+    let lo = table.partition_point(|w| compare_chars_to_str(word, w) == Ordering::Greater);
+    lo < table.len() && {
+        let mut si = table[lo].chars();
+        word.iter()
+            .all(|c| si.next().is_some_and(|sc| sc.eq_ignore_ascii_case(c)))
+    }
+}
+
 /// Returns `true` when `word` (a rendered syllable, any case) is a common
 /// Vietnamese token — seen at least 6 times in the word list.
 ///

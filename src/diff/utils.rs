@@ -323,7 +323,9 @@ impl UltraFastViEngine {
     #[inline]
     pub(crate) fn ends_with_doubled_tone_key(word: &[char], mode: &Mode) -> bool {
         let n = word.len();
-        n >= 2 && word[n - 1] == word[n - 2] && Self::is_tone_key_in_mode(word[n - 1], mode)
+        n >= 2
+            && word[n - 1].eq_ignore_ascii_case(&word[n - 2])
+            && Self::is_tone_key_in_mode(word[n - 1].to_ascii_lowercase(), mode)
     }
 
     /// True when a doubled tone key sits between the two halves of an `a…a`
@@ -342,25 +344,6 @@ impl UltraFastViEngine {
                 && w[0].eq_ignore_ascii_case(&'a')
                 && w[3].eq_ignore_ascii_case(&'a')
         })
-    }
-
-    /// True when the keystrokes typed after a dictionary word read as
-    /// Vietnamese: rendered on their own, the tail carries at least one
-    /// Vietnamese transform (a tone or vowel-quality mark). English
-    /// continuations stay literal — "key", "code", "less", "through" — while
-    /// Vietnamese ones do not ("ter" → "tẻ", "tes" → "tés").
-    #[inline]
-    pub(crate) fn tail_reads_as_vietnamese(
-        word_raw: &[char],
-        word_len: usize,
-        mode: &'static Mode,
-        is_simple_telex: bool,
-    ) -> bool {
-        let tail: CharVec<24> = word_raw.iter().skip(word_len).copied().collect();
-        if tail.is_empty() {
-            return false;
-        }
-        !Self::rerender_chars(&tail, mode, is_simple_telex).is_ascii()
     }
 
     /// A scratch engine configured exactly like the live one, so a replay

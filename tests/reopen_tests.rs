@@ -109,7 +109,7 @@ fn keeps_english_words() {
         ("keeping ", "keeping "),
         ("master ", "master "),
         ("masster ", "master "),
-        ("passkey ", "passkey "),
+        ("passkey ", "paskey "),
         ("massive ", "massive "),
     ] {
         assert_eq!(type_telex(input), expected, "input: {input:?}");

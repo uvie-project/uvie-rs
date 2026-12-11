@@ -95,7 +95,7 @@ fn cancelled_tone_key_is_literal_vni() {
         &[
             ("re11e", "re1e"),
             ("to22o", "to2o"),
-            ("ra11a ", "ra11a "),
+            ("ra11a ", "ra1a "),
             // The cancelled word commits as its render, digit included.
             ("ca33 ", "ca3 "),
         ],

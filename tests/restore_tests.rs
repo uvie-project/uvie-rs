@@ -145,10 +145,10 @@ fn keeps_vietnamese_words() {
         ("DDawsk Lawks ", "Đắk Lắk "),
         // Plain-letter differences are intentional double-key cancels.
         ("masster ", "master "),
-        // ... unless the raw keystrokes are a real English word: "off" is
-        // English, so the doubled `f` is not a cancel ("diff", "lossless").
-        ("off ", "off "),
-        ("masster off ", "master off "),
+        // A cancel the screen showed is final, even for "off" (type "offf").
+        ("off ", "of "),
+        ("offf ", "off "),
+        ("masster off ", "master of "),
         ("hoaf ", "hoà "),
         ("khuyeens ", "khuyến "),
         ("giaf ", "già "),

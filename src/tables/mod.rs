@@ -34,7 +34,8 @@ pub use coda::{is_legal_coda, tone_allowed_for_coda};
 pub use english::{is_english_override, is_english_prefix};
 pub use english_context::{
     english_ambiguous_score, is_common_vietnamese_syllable, is_english_ambiguous_word,
-    is_english_context_word, is_english_doubled_key_word, is_vietnamese_loanword,
+    is_english_context_word, is_english_doubled_key_prefix, is_english_doubled_key_word,
+    is_vietnamese_loanword,
 };
 pub use english_manual::{is_always_english_tech_word, is_english_function_word};
 pub use glide::{is_vowel_base, onset_is_gi, onset_is_qu};

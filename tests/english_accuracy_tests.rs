@@ -178,12 +178,13 @@ fn retroactive_fix_restores_older_english_words() {
 #[test]
 fn doubled_tone_keys_in_english_words() {
     for (input, expected) in [
-        // The second key is the Telex cancel, but the raw is an English word.
-        ("off ", "off "),
-        ("diff ", "diff "),
+        // The second key is the Telex cancel and the screen showed it: final.
+        ("off ", "of "),
+        ("offf ", "off "),
+        ("diff ", "dif "),
         ("lossless ", "lossless "),
         (
-            "a diff of the lossless pass ",
+            "a difff of the lossless pass ",
             "a diff of the lossless pass ",
         ),
         // Not English: the double key stays a cancel.
@@ -239,12 +240,12 @@ fn cancelled_tone_key_commits_the_render() {
         ("carr the ", "car the "),
         ("carr CI/CD ", "car CI/CD "),
         ("this is carr ", "this is car "),
-        // The doubled-key English words keep their keys.
-        ("off ", "off "),
-        ("diff ", "diff "),
+        // A cancel is final; a 5+ letter doubled word shows while typing.
+        ("off ", "of "),
+        ("diff ", "dif "),
         ("lossless ", "lossless "),
         ("carry ", "carry "),
-        ("err ", "err "),
+        ("err ", "er "),
         // Not English doubled-key words: the render stands.
         ("tesst ", "test "),
         ("masster ", "master "),
@@ -347,7 +348,7 @@ fn top_vietnamese_words_survive_the_english_rules() {
         ("this is a test ", "this is a test "),
         ("Hello how are you ", "Hello how are you "),
         (
-            "a diff of the lossless pass ",
+            "a difff of the lossless pass ",
             "a diff of the lossless pass ",
         ),
         ("what is best ", "what is best "),
