@@ -2,7 +2,7 @@
 //! boundary detection, V-C-V split point, and re-rendering.
 
 use crate::buffers::{CharVec, OutBuffer};
-use crate::diff::Diffable;
+use crate::diff::{Diffable, MIN_DOUBLED_WORD_LEN};
 use crate::engine::UltraFastViEngine;
 use crate::modes::{IS_TONE_KEY, InputMethod, Mode};
 use crate::validation::SyllableValidator;
@@ -384,9 +384,66 @@ impl UltraFastViEngine {
         scratch.current_output_diff().is_ascii()
     }
 
-    /// True when the sticky English word can be re-opened as Vietnamese: the
-    /// extended word is no longer dictionary material, and rendered from
-    /// scratch (override off) it is ONE complete Vietnamese syllable.
+    /// A short hit one consonant after a cancel ("asst") should not
+    /// interrupt a viable prefix ("ast" -> "astra"). Keep genuine doubles
+    /// ("mass"), inflections ("offs") and non-adjacent keys ("uses").
+    pub(crate) fn keep_short_cancel_prefix(&self) -> bool {
+        let raw = &self.diff.word_raw;
+        if !self.diff.word_had_cancel || raw.len() >= MIN_DOUBLED_WORD_LEN {
+            return false;
+        }
+        let Some((&last, stem)) = raw.split_last() else {
+            return false;
+        };
+        Self::ends_with_doubled_tone_key(stem, self.mode)
+            && !Self::is_ascii_vowel(last.to_ascii_lowercase() as u8)
+            && crate::tables::is_english_prefix(&self.diff.raw_chars)
+            && !Self::is_english_suffixed_doubled_key(raw)
+            && !self.is_code_token()
+    }
+
+    /// A hit AFTER the cancelled pair ("possi" in "possition") has no
+    /// end-of-word double snapshot. Only undo that hit when replay dropped
+    /// exactly the cancelled letter, never other characters or modifiers.
+    fn reveals_tone_cancel(&self, hit_len: usize, replay: &Self) -> bool {
+        let raw = &self.diff.word_raw;
+        if !self.diff.word_had_cancel
+            || !replay.diff.word_had_cancel
+            || !raw.iter().all(char::is_ascii_alphabetic)
+            || self.is_code_token()
+            || crate::tables::is_english_doubled_key_prefix(raw)
+        {
+            return false;
+        }
+        let Some(i) = raw[..hit_len]
+            .windows(2)
+            .rposition(|p| Self::ends_with_doubled_tone_key(p, self.mode))
+        else {
+            return false;
+        };
+        if i + 2 == hit_len
+            || !raw[..i]
+                .iter()
+                .chain(&raw[i + 1..])
+                .copied()
+                .eq(replay.diff.prev_rendered.chars())
+        {
+            return false;
+        }
+        // Once a full doubled spelling was plausible, an unknown extension
+        // alone is not evidence of a cancel ("coffee"+"shop", "diffi"+"ng").
+        // Accept a viable continuation ("positi") or an already complete
+        // alternative at the hit ("care" in "carreless", "cafe" in "caffeteria").
+        let stem = &replay.diff.prev_rendered[..hit_len - 1];
+        raw.len() <= MIN_DOUBLED_WORD_LEN
+            || crate::tables::is_english_prefix(&replay.diff.raw_chars)
+            || replay.cancel_render_is_english_word()
+            || crate::tables::is_english_context_word(stem)
+            || crate::tables::is_vietnamese_loanword(stem)
+    }
+
+    /// Re-open a sticky word when it leaves the dictionary and replay
+    /// reveals an explicit tone cancellation or ONE Vietnamese syllable.
     ///
     /// The dictionary fires per keystroke, so a dictionary word that is a
     /// prefix of a common Vietnamese keystroke sequence pins the rest of the
@@ -416,9 +473,15 @@ impl UltraFastViEngine {
         // dictionary continuation but a deliberately deleted word - restoring
         // it would resurrect text the user has already removed.
         let n = self.diff.word_raw.len();
-        if !(4..n).any(|len| crate::tables::is_english_override(&self.diff.word_raw[..len])) {
+        let Some(hit_len) = (4..n).find(|&len| {
+            let prefix = &self.diff.word_raw[..len];
+            crate::tables::is_english_override(prefix)
+                || (self.diff.word_had_cancel
+                    && len >= MIN_DOUBLED_WORD_LEN
+                    && crate::tables::is_english_doubled_key_word(prefix))
+        }) else {
             return false;
-        }
+        };
         let mut scratch = self.scratch_word_engine();
         for &c in self.diff.word_raw.iter() {
             let _ = scratch.feed_diff(c);
@@ -429,9 +492,8 @@ impl UltraFastViEngine {
             return false;
         }
         let render = scratch.current_output_diff();
-        // No Vietnamese transform at all - nothing to re-open.
         if render.is_ascii() {
-            return false;
+            return self.reveals_tone_cancel(hit_len, &scratch);
         }
         // The render must be a complete Vietnamese syllable, not the marks
         // the pipeline applied to an English word ("law" → "lă").

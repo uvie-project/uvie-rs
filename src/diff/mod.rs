@@ -79,6 +79,9 @@ const CONTRACTION_SUFFIXES: [&str; 7] = ["t", "s", "m", "ll", "re", "ve", "d"];
 /// ("diff" + "ed" / "s" / "ing" / "er", "off" + "s").
 const DOUBLED_KEY_SUFFIXES: [&str; 7] = ["s", "es", "ed", "ing", "er", "ers", "ly"];
 
+/// Shorter doubled spellings are ambiguous with a single Telex syllable.
+const MIN_DOUBLED_WORD_LEN: usize = 5;
+
 /// Two-letter English words a double-press tone cancel produces ("iss" →
 /// "is", "ass" → "as", "orr" → "or", "iff" → "if", "uss" → "us").
 const TWO_LETTER_CANCEL_WORDS: [&str; 5] = ["as", "if", "is", "or", "us"];
@@ -308,7 +311,7 @@ impl Diffable for UltraFastViEngine {
                 }
             }
             // General re-open: the extended word is no longer dictionary
-            // material and renders as ONE complete Vietnamese syllable, so
+            // material and reveals a cancel or ONE Vietnamese syllable, so
             // the raw passthrough is not what the user meant - the dictionary
             // word was only a prefix of the Vietnamese keystroke sequence
             // ("soon"+"g" → "sông", "meet"+"j" → "mệt"). A word whose
@@ -416,7 +419,7 @@ impl Diffable for UltraFastViEngine {
             crate::tables::is_english_override(&effective).then_some(effective)
         } else if crate::tables::is_english_override(&self.diff.word_raw)
             || (self.diff.word_had_cancel
-                && self.diff.word_raw.len() >= 5
+                && self.diff.word_raw.len() >= MIN_DOUBLED_WORD_LEN
                 && crate::tables::is_english_doubled_key_word(&self.diff.word_raw)
                 && !self.cancel_render_is_english_word())
         {
@@ -429,7 +432,7 @@ impl Diffable for UltraFastViEngine {
             // → "tes"; "offf" types "off"), and so does a
             // cancel whose render is itself an English word ("carr" → "car",
             // "hiss" → "his").
-            Some(self.diff.word_raw.clone())
+            (!self.keep_short_cancel_prefix()).then(|| self.diff.word_raw.clone())
         } else {
             None
         };
@@ -1569,7 +1572,11 @@ impl UltraFastViEngine {
     /// the commit shows the raw keystrokes whatever the pipeline did —
     /// including a double-press cancel ("self.diff" stays "diff").
     fn should_restore_code_token(&self, boundary: char) -> bool {
-        if self.diff.word_after_code || self.diff.word_in_url || is_code_end_char(boundary) {
+        is_code_end_char(boundary) || self.is_code_token()
+    }
+
+    fn is_code_token(&self) -> bool {
+        if self.diff.word_after_code || self.diff.word_in_url {
             return true;
         }
         // A camelCase / mixed-case token is an identifier, never Vietnamese

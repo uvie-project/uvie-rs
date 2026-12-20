@@ -108,6 +108,12 @@ fn reported_words() {
         ("usser.", "user."),
         ("usser,", "user,"),
         ("err\n", "er\n"),
+        ("asstra. asstra,\n", "astra. astra,\n"),
+        ("asstra the ", "astra the "),
+        ("assst ", "asst "),
+        ("self.asstra ", "self.asstra "),
+        ("self.possition ", "self.possition "),
+        ("https://x/carreer ", "https://x/carreer "),
     ] {
         let mut e = UltraFastViEngine::new();
         e.set_input_method(InputMethod::Telex);
@@ -120,6 +126,52 @@ fn reported_words() {
         let got: String = screen.iter().collect();
         assert_eq!(got, expected, "input {input:?}");
     }
+}
+
+#[test]
+fn a_dictionary_hit_after_a_cancel_does_not_pin_the_double() {
+    for method in [InputMethod::Telex, InputMethod::SimpleTelex] {
+        for (input, expected) in [
+            ("asstra", "astra"),
+            ("Asstra", "Astra"),
+            ("ASSTRA", "ASTRA"),
+            ("asstrology", "astrology"),
+            ("assterisk", "asterisk"),
+            ("possition", "position"),
+            ("carreer", "career"),
+            ("carreless", "careless"),
+            ("caffeteria", "cafeteria"),
+            ("affdelay", "afdelay"),
+            ("exxtra", "extra"),
+            ("ajjtra", "ajtra"),
+            ("assstra", "asstra"),
+        ] {
+            let (before, after) = type_then_space(method, input);
+            assert_eq!(before, expected, "typing {input:?}");
+            assert_eq!(after, format!("{expected} "), "committing {input:?}");
+        }
+    }
+}
+
+#[test]
+fn cancel_survives_editing_a_dictionary_prefix() {
+    let mut e = UltraFastViEngine::new();
+    let mut screen = Vec::new();
+    for (ch, expected) in "asst<tra<o".chars().zip([
+        "a", "á", "as", "ast", "as", "ast", "astr", "astra", "astr", "astro",
+    ]) {
+        let (bs, suffix) = if ch == '<' {
+            e.backspace_diff()
+        } else {
+            e.feed_diff(ch)
+        };
+        assert!(bs <= screen.len());
+        apply(&mut screen, bs, suffix);
+        assert_eq!(screen.iter().collect::<String>(), expected, "key {ch:?}");
+        assert_eq!(&*e.current_output_diff(), expected);
+    }
+    assert_eq!(&*e.word_raw_string(), "asstro");
+    assert_eq!(e.commit_with_boundary_diff('.'), (0, ""));
 }
 
 #[test]
@@ -151,9 +203,41 @@ fn dictionary_words_show_their_double_while_typing() {
         }
     }
     for word in [
-        "mass", "boss", "chess", "sorrow", "business", "darkness", "lossless",
+        "mass",
+        "boss",
+        "chess",
+        "sorrow",
+        "business",
+        "darkness",
+        "lossless",
+        "assist",
+        "assistant",
+        "assume",
+        "coffee",
+        "coffees",
+        "office",
+        "carry",
+        "arrive",
+        "dessert",
+        "passive",
+        "massive",
+        "class",
+        "exxon",
+        "diffing",
+        "USSR",
+        "uses",
+        "asks",
+        "coffee2",
+        "assistance123",
+        "coffeeshop",
+        "coffeescript",
+        "errorhandler",
+        "arraymap",
+        "assistedliving",
+        "officetools",
     ] {
-        let (before, _) = type_then_space(InputMethod::Telex, word);
+        let (before, after) = type_then_space(InputMethod::Telex, word);
+        assert_eq!(after, format!("{word} "));
         assert_eq!(
             before, word,
             "{word:?} must show its literal keys while typing"

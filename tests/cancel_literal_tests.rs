@@ -158,6 +158,22 @@ fn normal_mid_nucleus_tones_still_apply_vni() {
 // ------------------------------------------------------------------
 
 #[test]
+fn retyping_the_key_that_triggered_an_override_keeps_the_cancel() {
+    for (prefix, tail, expected) in [
+        ("carre", "eer", "career"),
+        ("possi", "ition", "position"),
+        ("affd", "delay", "afdelay"),
+        ("offi", "ice", "office"),
+    ] {
+        assert_eq!(
+            type_backspace_retype(prefix, 1, tail, InputMethod::Telex),
+            expected,
+            "{prefix:?}"
+        );
+    }
+}
+
+#[test]
 fn backspace_walks_back_through_the_cancel() {
     // "resset" composes as "reset": erasing the 't' leaves "rese", then the
     // 'e' leaves "res" (the collapsed cancel form).
