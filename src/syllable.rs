@@ -35,6 +35,9 @@ pub const F_LITERAL: u8 = 1 << 3;
 /// tone 0 + F_TONE_SET)" from "no tone key typed yet (tone 0, no F_TONE_SET)".
 pub const F_TONE_SET: u8 = 1 << 4;
 
+/// A tone supplied the circumflex before an explicit modifier was typed.
+pub(crate) const F_INFERRED_CIRCUMFLEX: u8 = 1 << 5;
+
 // ---------------------------------------------------------------------------
 // Syl struct
 // ---------------------------------------------------------------------------
@@ -107,7 +110,7 @@ impl Syl {
     #[inline]
     pub fn with_circumflex(mut self) -> Self {
         self.flags |= F_CIRCUMFLEX;
-        self.flags &= !F_HORN;
+        self.flags &= !(F_HORN | F_INFERRED_CIRCUMFLEX);
         self.out = circumflex_base(self.base);
         if self.flags & F_CAPS != 0 {
             self.out = self.out.to_uppercase().next().unwrap_or(self.out);
@@ -123,7 +126,7 @@ impl Syl {
     #[inline]
     pub fn with_horn(mut self) -> Self {
         self.flags |= F_HORN;
-        self.flags &= !F_CIRCUMFLEX;
+        self.flags &= !(F_CIRCUMFLEX | F_INFERRED_CIRCUMFLEX);
         self.out = horn_base(self.base);
         if self.flags & F_CAPS != 0 {
             self.out = self.out.to_uppercase().next().unwrap_or(self.out);
@@ -137,7 +140,7 @@ impl Syl {
     /// Remove modifier flags and reset `out` to plain base char.
     #[inline]
     pub fn clear_modifier(mut self) -> Self {
-        self.flags &= !(F_CIRCUMFLEX | F_HORN);
+        self.flags &= !(F_CIRCUMFLEX | F_INFERRED_CIRCUMFLEX | F_HORN);
         self.out = if self.flags & F_CAPS != 0 {
             (self.base as char).to_ascii_uppercase()
         } else {

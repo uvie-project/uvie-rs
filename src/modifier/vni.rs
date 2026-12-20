@@ -10,7 +10,7 @@
 
 use crate::engine::UltraFastViEngine;
 use crate::modes::IS_VOWEL;
-use crate::syllable::{F_CAPS, F_CIRCUMFLEX, F_HORN, F_LITERAL, Syl};
+use crate::syllable::{F_CAPS, F_CIRCUMFLEX, F_HORN, F_INFERRED_CIRCUMFLEX, F_LITERAL, Syl};
 use crate::tone_handler::ToneHandler;
 use crate::validation::SyllableValidator;
 
@@ -68,6 +68,11 @@ impl VniModifier for UltraFastViEngine {
             let i = candidates[k];
             let syl = *self.buf.get(i);
             if syl.flags & F_CIRCUMFLEX != 0 {
+                // "tieng1" already shows "tiếng". Only the next 6 can cancel.
+                if syl.flags & F_INFERRED_CIRCUMFLEX != 0 {
+                    self.buf.get_mut(i).flags &= !F_INFERRED_CIRCUMFLEX;
+                    return;
+                }
                 // Cancel: revert to the plain vowel, keep the second 6 literal.
                 let reverted = Syl::literal(syl.base, syl.flags & F_CAPS != 0);
                 self.buf.set(i, reverted);
@@ -172,11 +177,8 @@ impl VniModifier for UltraFastViEngine {
             let snap_o = o;
             let snap_len = self.buf.len();
             if !u_horned && !o_horned {
-                if u.flags & F_CIRCUMFLEX != 0 || o.flags & F_CIRCUMFLEX != 0 {
-                    continue;
-                }
-                // Horn the o; horn the u too when the rhyme is closed by a
-                // coda or a following nucleus vowel.
+                // with_horn also replaces an explicit or inferred circumflex
+                // ("thuoc1" -> "thuốc", then 7 -> "thước").
                 let updated_o = o.with_horn();
                 self.buf.set(i + 1, updated_o);
                 if coda_start < n || i + 2 < nucleus_end {

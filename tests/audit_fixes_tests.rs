@@ -43,6 +43,36 @@ fn vni_circumflex_after_coda() {
 }
 
 #[test]
+fn vni_first_six_confirms_inferred_circumflex() {
+    let v = InputMethod::Vni;
+    check(v, "tieng16 Viet56 ", "tiếng Việt ");
+    check(v, "thuoc16 ", "thuốc ");
+    check(v, "lech56 ", "lệch ");
+    check(v, "tieng126 ", "tiềng ");
+    check(v, "tieng166", "tieng16");
+    check(v, "tie6ng16", "tieng16");
+    check(v, "aa6", "a");
+}
+
+#[test]
+fn vni_seven_replaces_uo_circumflex() {
+    let v = InputMethod::Vni;
+    check(v, "duoc957 ", "được ");
+    check(v, "nguoi27 ", "người ");
+    check(v, "tuong327 ", "tường ");
+    check(v, "tuong671 ", "tướng ");
+
+    let mut e = UltraFastViEngine::new();
+    e.set_input_method(v);
+    for ch in "Thuoc1".chars() {
+        e.feed_diff(ch);
+    }
+    assert_eq!(e.feed_diff('7'), (3, "ước"));
+    assert_eq!(e.backspace_diff(), (3, "uốc"));
+    assert_eq!(e.feed_diff('7'), (3, "ước"));
+}
+
+#[test]
 fn vni_horn_after_coda() {
     let v = InputMethod::Vni;
     check(v, "chu7o7ng", "chương");

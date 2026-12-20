@@ -6,7 +6,8 @@
 use crate::engine::UltraFastViEngine;
 use crate::modes::IS_VOWEL;
 use crate::syllable::{
-    F_CAPS, F_CIRCUMFLEX, F_HORN, F_LITERAL, F_TONE_SET, NucleusKind, OnsetKind, Syl, SylStructure,
+    F_CAPS, F_CIRCUMFLEX, F_HORN, F_INFERRED_CIRCUMFLEX, F_LITERAL, F_TONE_SET, NucleusKind,
+    OnsetKind, Syl, SylStructure,
 };
 use crate::tables::{
     is_legal_coda, is_legal_nucleus, is_legal_onset, onset_nucleus_compatible,
@@ -194,7 +195,7 @@ impl SyllableValidator for UltraFastViEngine {
         for i in 0..self.buf.len() {
             let s = self.buf.get_mut(i);
             s.flags |= F_LITERAL;
-            s.flags &= !(F_CIRCUMFLEX | F_HORN | F_TONE_SET);
+            s.flags &= !(F_CIRCUMFLEX | F_INFERRED_CIRCUMFLEX | F_HORN | F_TONE_SET);
             s.tone = 0;
             // Preserve uppercase rendering — F_CAPS must still produce an
             // uppercase output char (e.g. "Đ" → "D" after triple-cancel).

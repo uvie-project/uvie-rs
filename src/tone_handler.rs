@@ -1,7 +1,7 @@
 //! Tone key handling and tone carrier placement logic.
 
 use crate::engine::UltraFastViEngine;
-use crate::syllable::{F_CIRCUMFLEX, F_HORN, F_LITERAL, F_TONE_SET, Syl};
+use crate::syllable::{F_CIRCUMFLEX, F_HORN, F_INFERRED_CIRCUMFLEX, F_LITERAL, F_TONE_SET, Syl};
 use crate::tables::{nucleus_tone_target, onset_is_gi, onset_is_qu};
 use crate::validation::SyllableValidator;
 
@@ -420,7 +420,7 @@ impl ToneHandler for UltraFastViEngine {
             s.recompute_out();
         }
         let s = self.buf.get_mut(nucleus_start + 1);
-        s.flags |= F_CIRCUMFLEX | F_TONE_SET;
+        s.flags |= F_CIRCUMFLEX | F_INFERRED_CIRCUMFLEX | F_TONE_SET;
         s.tone = tone;
         s.recompute_out();
     }
@@ -459,7 +459,7 @@ impl ToneHandler for UltraFastViEngine {
             return;
         }
         let s = self.buf.get_mut(nucleus_start);
-        s.flags |= F_CIRCUMFLEX;
+        s.flags |= F_CIRCUMFLEX | F_INFERRED_CIRCUMFLEX;
         s.recompute_out();
     }
 
@@ -544,7 +544,7 @@ impl ToneHandler for UltraFastViEngine {
             s.recompute_out();
         }
         let s = self.buf.get_mut(target_idx);
-        s.flags |= F_CIRCUMFLEX | F_TONE_SET;
+        s.flags |= F_CIRCUMFLEX | F_INFERRED_CIRCUMFLEX | F_TONE_SET;
         s.tone = tone_val;
         s.recompute_out();
     }
