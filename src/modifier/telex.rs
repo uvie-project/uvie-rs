@@ -305,14 +305,7 @@ impl TelexModifier for UltraFastViEngine {
                 // for a horn and promote a preceding plain u
                 // ("thuocsw" → "thước", "xuongsw" → "xướng").
                 if syl.flags & F_CIRCUMFLEX != 0 {
-                    let mut swapped = Syl {
-                        base: syl.base,
-                        out: syl.out,
-                        tone: syl.tone,
-                        flags: (syl.flags & !F_CIRCUMFLEX) | F_HORN,
-                    };
-                    swapped.recompute_out();
-                    self.buf.set(idx, swapped);
+                    self.buf.set(idx, syl.with_horn());
                     if idx > 0 && idx > nucleus_start {
                         let prev = self.buf.get(idx - 1);
                         if prev.base == b'u'
