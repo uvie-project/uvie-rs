@@ -384,6 +384,61 @@ impl UltraFastViEngine {
         scratch.current_output_diff().is_ascii()
     }
 
+    pub(crate) fn cancelled_stem(&self) -> Option<usize> {
+        if self.input_method == InputMethod::Vni {
+            return None;
+        }
+        if self.diff.word_had_cancel {
+            crate::tables::cancel_stem(&self.diff.word_raw)
+        } else if self.diff.word_had_modifier_cancel {
+            crate::tables::w_compound(&self.diff.word_raw)
+        } else {
+            None
+        }
+    }
+
+    /// The only allowed difference is a single missing key inside a complete
+    /// stem. Never replace marks, a committed prefix or an edit in the suffix.
+    pub(crate) fn repair_cancelled_spelling(&mut self, committed_before: &OutBuffer) -> bool {
+        let Some(stem_len) = self.cancelled_stem() else {
+            return false;
+        };
+        let raw = &self.diff.word_raw;
+        let prefix = &self.diff.diff_committed;
+        let text = &self.diff.prev_rendered;
+        if self.diff.word_raw_overflowed
+            || committed_before != prefix
+            || raw.len() != prefix.len() + text.len() + 1
+            || !prefix.is_ascii()
+            || !text.is_ascii()
+            || !raw.iter().all(char::is_ascii_alphanumeric)
+        {
+            return false;
+        }
+        let screen = prefix.chars().chain(text.chars());
+        let i = raw
+            .iter()
+            .copied()
+            .zip(screen.clone())
+            .take_while(|(a, b)| a == b)
+            .count();
+        if i < prefix.len() || i >= stem_len || !raw[i + 1..].iter().copied().eq(screen.skip(i)) {
+            return false;
+        }
+        let repeated_tone = Self::ends_with_doubled_tone_key(&raw[..=i], self.mode);
+        if !(repeated_tone
+            || (self.diff.word_had_modifier_cancel && raw[i].eq_ignore_ascii_case(&'w')))
+        {
+            return false;
+        }
+        let text = &mut self.diff.prev_rendered;
+        text.clear();
+        for &c in &raw[prefix.len()..] {
+            let _ = text.push(c);
+        }
+        true
+    }
+
     /// A short hit one consonant after a cancel ("asst") should not
     /// interrupt a viable prefix ("ast" -> "astra"). Keep genuine doubles
     /// ("mass"), inflections ("offs") and non-adjacent keys ("uses").

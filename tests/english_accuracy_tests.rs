@@ -164,6 +164,40 @@ fn vietnamese_sentences_keep_their_marks() {
 }
 
 #[test]
+fn spelling_repairs_are_local_to_one_word() {
+    for (input, expected) in [
+        ("this passkey ", "thí passkey "),
+        ("passkey this sinh ", "passkey thí sinh "),
+        ("passkey been phair ", "passkey bên phải "),
+        ("tooi dungf passkey mowis ", "tôi dùng passkey mới "),
+        ("this worry ", "thí worry "),
+        ("this worthwhile ", "thí worthwhile "),
+        ("workweek too ", "workweek tô "),
+        ("woodworking low ", "woodworking lơ "),
+        ("hocj moon, passcode. ", "học môn, passcode. "),
+        ("passkey2 workweek12 ", "passkey2 workweek12 "),
+        ("wrong wong woi ", "ưởng ương ươi "),
+    ] {
+        assert_eq!(type_telex(input), expected, "{input}");
+    }
+}
+
+#[test]
+fn spelling_repairs_respect_the_host_setting() {
+    for method in [InputMethod::Telex, InputMethod::SimpleTelex] {
+        let mut host = Host::new();
+        host.engine.set_input_method(method);
+        host.engine.set_english_override(false);
+        assert_eq!(host.type_seq("passkey worry "), "paskey wory ");
+        host.engine.set_english_override(true);
+        assert_eq!(
+            host.type_seq("Passkey WORRY."),
+            "paskey wory Passkey WORRY."
+        );
+    }
+}
+
+#[test]
 fn retroactive_fix_restores_older_english_words() {
     // "this"/"is" render "thí"/"í"; the dictionary word "test" proves the
     // sentence is English, so the earlier words are restored too.

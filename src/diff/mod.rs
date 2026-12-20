@@ -539,6 +539,15 @@ impl Diffable for UltraFastViEngine {
             self.diff.snapshot_count = 0;
         }
 
+        // Only repair the display. Keeping the original key log and snapshots
+        // lets Backspace cross the match and resume Telex ("worry" -> "wor").
+        if let (Some(committed), Some(prev)) = (committed_before, prev_before) {
+            if self.enable_english_override && self.repair_cancelled_spelling(&committed) {
+                let (bs, _) =
+                    Self::diff_into(&prev, &self.diff.prev_rendered, &mut self.diff.diff_suffix);
+                return (bs, &self.diff.diff_suffix);
+            }
+        }
         (bs, &self.diff.diff_suffix)
     }
 
@@ -980,7 +989,9 @@ impl UltraFastViEngine {
             && !self.diff.word_raw_overflowed
             && (self.cancel_render_is_english_word()
                 || self.word_is_plain_english(&entry_rendered)
-                || self.hyphen_compound_is_english(&entry_rendered));
+                || self.hyphen_compound_is_english(&entry_rendered))
+            // Fixing a spelling is not permission to rewrite its neighbours.
+            && self.cancelled_stem().is_none();
         let entry_had_cancel = self.diff.word_had_cancel;
         // The raw keystrokes no longer describe the whole word: the entry
         // keeps its text and geometry but declines post-commit edits.
@@ -1968,6 +1979,12 @@ impl UltraFastViEngine {
         // same: plain ASCII, no sentence-language signal.
         if prev.had_cancel || Self::is_all_caps_token(&prev.raw) {
             return PrevWordKind::Neutral;
+        }
+        // Before spelling repair the lost w made raw and render disagree.
+        // Keep that same protection for the following Vietnamese syllable.
+        if self.input_method == InputMethod::Telex && crate::tables::w_compound(&prev.raw).is_some()
+        {
+            return PrevWordKind::Vietnamese;
         }
         // Restored words are on screen as typed. A word whose raw no longer
         // covers its text (it outgrew the keystroke buffer) says nothing

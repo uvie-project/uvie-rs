@@ -1,8 +1,7 @@
-//! Hand-curated English tables for the sentence-context rules.
+//! Hand-curated English tables for sentence context and local spelling.
 //!
 //! The generated tables in `english_context.rs` are inventories (thousands of
-//! words); these are the small, deliberate lists the commit rules judge a
-//! sentence by. Keep them sorted: the lookups are binary searches.
+//! words). Keep these smaller lists sorted: the lookups are binary searches.
 
 /// English function words that, as the word before an ambiguous Vietnamese
 /// reading, prove the sentence is English ("the car", "my car is red").
@@ -26,6 +25,74 @@ static ENGLISH_FUNCTION_WORDS: &[&str] = &[
 static ALWAYS_ENGLISH_TECH_WORDS: &[&str] = &[
     "boost", "cost", "costs", "host", "hosts", "list", "lists", "test", "tests",
 ];
+
+// Completed stems only, not dictionary prefixes or sentence-language evidence.
+// In particular, "passt" must still cancel to "past" before "passthrough".
+static CANCEL_SPELLINGS: &[&str] = &[
+    "misspeak",
+    "misspelt",
+    "misspend",
+    "misspent",
+    "misspoke",
+    "mossback",
+    "passback",
+    "passcode",
+    "passkey",
+    "passphrase",
+    "passthrough",
+    "passway",
+    "wordpress",
+    "worried",
+    "worrier",
+    "worries",
+    "worrisome",
+    "worry",
+];
+
+// A later, non-adjacent w undoes the initial Telex w in these compounds.
+static W_COMPOUNDS: &[&str] = &[
+    "woodward",
+    "woodwind",
+    "woodwork",
+    "woodworm",
+    "woodworth",
+    "woolwich",
+    "woolwork",
+    "woolworth",
+    "wordsworth",
+    "wordwise",
+    "wordwrap",
+    "workwear",
+    "workweek",
+    "workwise",
+    "worldwatch",
+    "worthwhile",
+];
+
+// These lists are prefix-free. A completed stem may have a suffix, but a
+// partial stem never qualifies (e.g. "passco" must still cancel to "pasco").
+fn matching_stem(table: &[&str], word: &[char]) -> Option<usize> {
+    table
+        .binary_search_by(|entry| {
+            compare_chars_to_str(&word[..word.len().min(entry.len())], entry).reverse()
+        })
+        .ok()
+        .map(|i| table[i].len())
+}
+
+pub(crate) fn cancel_stem(word: &[char]) -> Option<usize> {
+    if word.len() < 5 {
+        return None;
+    }
+    matching_stem(CANCEL_SPELLINGS, word)
+}
+
+pub(crate) fn w_compound(word: &[char]) -> Option<usize> {
+    if word.len() < 8 || !word[0].eq_ignore_ascii_case(&'w') {
+        return None;
+    }
+    matching_stem(W_COMPOUNDS, word)
+}
 
 #[inline]
 fn contains_str(table: &[&str], word: &str) -> bool {
@@ -123,11 +190,31 @@ mod tests {
 
     #[test]
     fn tables_are_sorted_and_lowercase() {
-        for table in [ENGLISH_FUNCTION_WORDS, ALWAYS_ENGLISH_TECH_WORDS] {
+        for table in [
+            ENGLISH_FUNCTION_WORDS,
+            ALWAYS_ENGLISH_TECH_WORDS,
+            CANCEL_SPELLINGS,
+            W_COMPOUNDS,
+        ] {
             for w in table {
                 assert!(w.chars().all(|c| !c.is_ascii_uppercase()), "{w}");
             }
             assert!(table.windows(2).all(|w| w[0] < w[1]));
+        }
+    }
+
+    #[test]
+    fn spelling_stems_are_prefix_free_and_never_shadow_telex() {
+        for table in [CANCEL_SPELLINGS, W_COMPOUNDS] {
+            assert!(table.windows(2).all(|p| !p[1].starts_with(p[0])));
+        }
+        for line in include_str!("../../tests/data/vietnamese_telex_pairs.txt").lines() {
+            let (keys, _) = line.split_once('\t').unwrap();
+            let raw = chars(keys);
+            assert!(
+                cancel_stem(&raw).is_none() && w_compound(&raw).is_none(),
+                "{line}"
+            );
         }
     }
 

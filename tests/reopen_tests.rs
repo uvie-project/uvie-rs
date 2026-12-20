@@ -109,10 +109,32 @@ fn keeps_english_words() {
         ("keeping ", "keeping "),
         ("master ", "master "),
         ("masster ", "master "),
-        ("passkey ", "paskey "),
+        ("passkey ", "passkey "),
         ("massive ", "massive "),
     ] {
         assert_eq!(type_telex(input), expected, "input: {input:?}");
+    }
+}
+
+#[test]
+fn spelling_repairs_do_not_pin_a_deleted_word() {
+    for (word, remaining, tail, expected) in [
+        ("passkey", 4, "t ", "past "),
+        ("passthrough", 5, " ", "past "),
+        ("worried", 4, "d ", "word "),
+        ("worried", 5, "es ", "worries "),
+        ("worry", 1, "s ", "ứ "),
+        ("workweek", 1, "ofng ", "ường "),
+        ("wordpress", 8, "s ", "wordpress "),
+    ] {
+        let mut host = Host::new();
+        assert_eq!(host.type_seq(word), word);
+        for _ in remaining..word.len() {
+            host.backspace();
+            assert_eq!(&*host.engine.current_output_diff(), host.text);
+        }
+        assert_eq!(&*host.engine.word_raw_string(), &word[..remaining]);
+        assert_eq!(host.type_seq(tail), expected, "{word} -> {tail}");
     }
 }
 

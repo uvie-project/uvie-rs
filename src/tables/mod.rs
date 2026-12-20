@@ -37,6 +37,7 @@ pub use english_context::{
     is_english_context_word, is_english_doubled_key_prefix, is_english_doubled_key_word,
     is_vietnamese_loanword,
 };
+pub(crate) use english_manual::{cancel_stem, w_compound};
 pub use english_manual::{is_always_english_tech_word, is_english_function_word};
 pub use glide::{is_vowel_base, onset_is_gi, onset_is_qu};
 pub use nucleus::{

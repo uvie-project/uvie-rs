@@ -329,16 +329,35 @@ fn diff_double_tone_cancel_keeps_dictionary_words() {
     assert_diff("password", "password");
     assert_diff("passerby", "passerby");
     assert_diff("correctness", "correctness");
-    // Compounds outside the dictionary collapse like "massk" → "mask"
-    // (accepted trade-off: type "passskey" for the literal double).
-    assert_diff("passkey", "paskey");
-    assert_diff("passcode", "pascode");
-    assert_diff("passphrase", "pasphrase");
-    assert_diff("passthrough", "pasthrough");
-    assert_diff("misspeak", "mispeak");
-    assert_diff("misspelt", "mispelt");
-    assert_diff("misspend", "mispend");
-    assert_diff("mossback", "mosback");
+    // The completed spelling protects the double, not a partial match.
+    assert_diff("passt", "past");
+    assert_diff("passco", "pasco");
+    assert_diff("passskey", "passkey");
+    for word in [
+        "passkey",
+        "passcode",
+        "passphrase",
+        "passthrough",
+        "misspeak",
+        "misspelt",
+        "misspend",
+        "mossback",
+        "passkeys",
+        "passcodes",
+        "passphrases",
+        "misspoken",
+        "worry",
+        "worried",
+        "worries",
+        "worrying",
+        "wordpress",
+        "workweek",
+        "woodwork",
+        "woodworking",
+        "worthwhile",
+    ] {
+        assert_diff(word, word);
+    }
 }
 
 #[test]
