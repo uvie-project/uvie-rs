@@ -1,10 +1,9 @@
 # uvie-rs
 
-Ultra-fast Vietnamese input method engine (Telex, VNI, Simple Telex) written in Rust.
-
-A zero-dependency library with **no heap allocation in the hot path**. Designed for sub-microsecond latency per keystroke through incremental state updates, positive syllable validation, and 100% stack-allocated buffers.
-
-**macOS implementation**: See [UVieMac](https://github.com/uvie-project/uvie-mac) for the macOS menu bar app that uses this engine.
+UVie's Vietnamese input engine and shared keyboard event handling, written in Rust.
+The desktop clients are [macOS](https://github.com/uvie-project/uvie-mac),
+[Windows](https://github.com/uvie-project/uvie-win) and
+[Linux](https://github.com/uvie-project/uvie-linux).
 
 ## Features
 
@@ -15,33 +14,35 @@ A zero-dependency library with **no heap allocation in the hot path**. Designed 
 - **Committed-word editing** (LabanKey-style): `edit_at` re-enters any of the last 8 committed words — at the word-end boundary or a caret strictly inside the word — and returns `(backspaces, forward_deletes, suffix)` so the host can re-render it in place.
 - **LabanKey-style English handling**: tokens that are not a valid Vietnamese word restore their literal keys at the word boundary (`law`, `after`), common English words in an English sentence stay English (`how are you`), and Vietnamese words the dictionary used to swallow re-open (`soong` → `sông`).
 - **English override dictionary**: a ~18k-word table keeps English words literal (`permission`, `system`), with sticky passthrough so the rest of an overridden word stays raw. Words that would shadow real Telex sequences (e.g. `tojo` before `tojot` → `tột`) are filtered out.
-- **Per-character state**: Each keystroke gets its own state entry; transforms are bit-flips, not multi-pass reordering.
-- **Validate raw keystrokes**: Checks raw ASCII sequence against positive syllable tables before any transform. English passthrough is automatic.
+- **Syllable state**: Raw input and displayed letters are tracked separately. The engine checks the onset, nucleus, coda and tone as a syllable develops.
 - **Diff-based API**: Returns `(backspace_count, suffix_to_type)` per keystroke for minimal screen updates.
-- **O(1) backspace**: Snapshot stack mechanism eliminates O(n²) rebuild on backspace.
-- **No heap in hot path**: All buffer types (`StackStr`, `CharVec`, `SylBuf`) are stack-allocated — zero allocation per keystroke.
-- **Zero dependencies**: No `heapless`, no external crates — pure Rust.
+- **Backspace**: Restore a snapshot when available, or replay the remaining keys after a split invalidates the snapshots.
+- **Storage**: The `uvie` crate uses fixed-capacity buffers and has no runtime crate dependencies.
 
 ## Architecture
 
-The engine uses an incremental, stateful model with per-character state buffers. See [`src/ARCHITECT.md`](src/ARCHITECT.md) for detailed design rationale, state model, and per-keystroke flow.
+`uvie` returns the text edit. `uvie-host` decides what to do with the original
+key and builds a plan for the Windows and Linux adapters. The macOS client
+calls `uvie` through its C ABI and implements event handling in Swift.
+[Follow a Telex key through the workspace](src/ARCHITECT.md).
 
 ## Usage
 
 ```rust
-use uvie::{UltraFastViEngine, InputMethod};
+use uvie::{diff::Diffable, InputMethod, UltraFastViEngine};
 
 let mut engine = UltraFastViEngine::new();
 engine.set_input_method(InputMethod::Telex);
 
-// Feed keystrokes
-let result = engine.feed('t');  // "t"
-let result = engine.feed('i');  // "ti"
-let result = engine.feed('e');  // "tie"
-let result = engine.feed('s');  // "tiế"
-
-// Commit word (e.g. on space)
-engine.commit();
+let mut screen = String::new();
+for key in "chaof ".chars() {
+    let (remove, suffix) = engine.feed_diff(key);
+    for _ in 0..remove {
+        screen.pop();
+    }
+    screen.push_str(suffix);
+}
+assert_eq!(screen, "chào ");
 ```
 
 ## FFI / C API
