@@ -1411,18 +1411,14 @@ fn mid_nucleus_tone_override() {
 #[test]
 fn mid_nucleus_tone_double_cancel() {
     // Double-same-tone after mid-nucleus should cancel the tone, then the
-    // cancelled tone key becomes a literal consonant (same as normal
-    // double-tone-cancel behavior). The resulting syllable may be invalid
-    // Vietnamese → passthrough.
+    // cancelling key becomes a literal consonant after the nucleus (same as
+    // normal double-tone-cancel behavior) and the consumed mid tone key is
+    // dropped. The resulting syllable is invalid Vietnamese → passthrough.
     let cases: &[(&str, &str)] = &[
-        // â + sắc (mid) then sắc again (cancel) → âs (invalid) → passthrough
-        ("asas", "asa"), // a+s+a=ấ, s= cancel → â+s → asa (passthrough)
-        // â + huyền (mid) then huyền again (cancel) → âf (invalid) → passthrough
-        ("afaf", "afa"), // a+f+a=ầ, f= cancel → â+f → afa (passthrough)
-        // ô + sắc (mid) then sắc again (cancel) → ôs (invalid) → passthrough
-        ("osos", "oso"), // o+s+o=ố, s= cancel → ô+s → oso (passthrough)
-        // iê + nặng (mid) then nặng again (cancel) → iêj (invalid) → passthrough
-        ("iejej", "ieje"), // i+e+j+e=iệ, j= cancel → iê+j → ieje (passthrough)
+        ("asas", "aas"),   // a+s+a=ấ, s= cancel → â+s
+        ("afaf", "aaf"),   // a+f+a=ầ, f= cancel → â+f
+        ("osos", "oos"),   // o+s+o=ố, s= cancel → ô+s
+        ("iejej", "ieej"), // i+e+j+e=iệ, j= cancel → iê+j
     ];
 
     for &(input, expected) in cases {

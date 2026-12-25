@@ -65,24 +65,36 @@ impl UltraFastViEngine {
         }
 
         let raw_len_before = self.raw_len;
+        let had_tone_cancel = self.diff.word_had_cancel;
         let _ = self.diff.raw_chars.try_push(ch);
         self.feed(ch);
         let raw_len_after = self.raw_len;
+        let tone_cancel_fired = !had_tone_cancel && self.diff.word_had_cancel;
 
         // Double-tone-cancel detection.
-        // NOTE: `key_log` is intentionally NOT truncated here. It keeps the full
-        // keystroke sequence (including the cancelling key) so that a later
-        // backspace can replay it and re-trigger the cancel faithfully. Only
-        // `raw_chars` (the live, lossy buffer) is swap+truncate'd.
+        // NOTE: `key_log` keeps every keystroke for backspace replay.
+        // `raw_chars` mirrors the engine's raw on a tone cancel and
+        // swap+truncates on a plain double press.
         // A pending post-`dd` tone key also leaves raw_len unchanged (it is
-        // deferred, not cancelled) — it must not trigger the swap+truncate
+        // deferred, not cancelled) — it must not trigger the cancel block
         // below, which would eat a real keystroke from raw_chars.
-        let double_cancel_fired = raw_len_after == raw_len_before
+        let double_cancel_fired = (raw_len_after == raw_len_before || tone_cancel_fired)
             && !self.diff.raw_chars.is_empty()
             && self.pending_tone.is_none();
         if double_cancel_fired {
-            let last_idx = self.diff.raw_chars.len() - 1;
-            if last_idx >= 1 {
+            if tone_cancel_fired {
+                self.diff.raw_chars = (0..self.raw_len)
+                    .map(|i| {
+                        let c = self.raw[i] as char;
+                        if self.raw_caps[i] {
+                            c.to_ascii_uppercase()
+                        } else {
+                            c
+                        }
+                    })
+                    .collect();
+            } else if self.diff.raw_chars.len() >= 2 {
+                let last_idx = self.diff.raw_chars.len() - 1;
                 self.diff.raw_chars.swap(last_idx - 1, last_idx);
                 self.diff.raw_chars.truncate(last_idx);
                 // Update engine's raw_len to match the modified diff.raw_chars
@@ -285,6 +297,8 @@ impl UltraFastViEngine {
 
         // Restore the pipeline exactly as the override interrupted it.
         self.buf = fb.snap.buf;
+        self.raw = fb.snap.raw;
+        self.raw_caps = fb.snap.raw_caps;
         self.raw_len = fb.snap.raw_len;
         self.diff.raw_chars = fb.snap.raw_chars;
         self.diff.key_log = fb.snap.key_log;
